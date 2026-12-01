@@ -20,6 +20,7 @@ type TreeProps = {
     type?: any;
     style?: any;
     children?: any;
+    hasChildFolders?: boolean;
     isRootFolder?: boolean;
     folder: TFolder;
     plugin: FileTreeAlternativePlugin;
@@ -59,6 +60,8 @@ export default function Tree(props: TreeProps) {
     const [open, setOpen] = useState<boolean>(props.open);
     const [highlight, setHightlight] = useState<boolean>(false);
 
+    // Lazy trees do not mount child rows until expanded; the control must exist beforehand.
+    const expandable = props.hasChildFolders ?? Boolean(props.children);
     const isFolderActive = props.folder.path === activeFolderPath;
     const colorfulFolderClassName = getColorfulFolderClassName(props.folder.path, props.plugin);
     const colorfulFolderContentsClassName = getColorfulFolderContentsClassName(props.folder.path, props.plugin);
@@ -68,7 +71,7 @@ export default function Tree(props: TreeProps) {
 
     // --> Icon to be toggled between min(-) and plus(+) Each click sets openFolders Main Component state to save in settings
     const toggle = () => {
-        if (props.children) {
+        if (expandable) {
             // Set State in Main Component for Keeping Folders Open
             if (!open) {
                 setOpenFolders([...openFolders, props.folder.path]);
@@ -186,7 +189,7 @@ export default function Tree(props: TreeProps) {
                             <input {...getInputProps()} />
 
                             <div className="fjgduo-folder-line">
-                                {props.children && <button className="fjgduo-icon-div" data-ignore-swipe="true" aria-label={`Expand or collapse ${props.folder.name}`} aria-expanded={open} onClick={e => {e.stopPropagation(); gesture.cancel(); toggle();}}>
+                                {expandable && <button className="fjgduo-icon-div" data-ignore-swipe="true" aria-label={`Expand or collapse ${props.folder.name}`} aria-expanded={open} onClick={e => {e.stopPropagation(); gesture.cancel(); toggle();}}>
                                     <FaChevronRight className="fjgduo-expand-chevron" aria-hidden="true" />
                                 </button>}
 

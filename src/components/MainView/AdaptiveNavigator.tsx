@@ -13,6 +13,7 @@ import * as Icons from 'utils/icons';
 import {eventTypes} from 'utils/types';
 import useLongPress from 'hooks/useLongPress';
 import type { FileTreeView } from '../../FileTreeView';
+import { hasVisibleChildFolder } from 'utils/Utils';
 import { backAction, breadcrumbLabel } from '../../layoutNavigation';
 import { AllButtonsModal } from './AllButtonsModal';
 import { ShortcutPanel } from './ShortcutPanel';
@@ -39,6 +40,8 @@ export function AdaptiveNavigator({plugin, fileTreeView, foldProfile, foldRemeas
     const [folder, setFolder] = useRecoilState(state.focusedFolder);
     const [topFocus,setTopFocus] = useRecoilState(state.topFolderFocus);
     const [files] = useRecoilState(state.ozFileList);
+    const [excludedFolders] = useRecoilState(state.excludedFolders);
+    const [, setOpenFolders] = useRecoilState(state.openFolders);
     const host = useRef<HTMLDivElement>(null), pane = useRef<HTMLDivElement>(null), fileStart = useRef<HTMLDivElement>(null);
     const folderActions = useRef<DuoAction[]>([]), fileActions = useRef<DuoAction[]>([]);
     const launcher = useRef<LauncherModal | null>(null);
@@ -129,12 +132,16 @@ export function AdaptiveNavigator({plugin, fileTreeView, foldProfile, foldRemeas
             const selected = (event as CustomEvent<TFolder>).detail;
             if (!(selected instanceof TFolder)) return;
             if (!wide) setFolder(selected);
+            else if (Platform.isMobile && hasVisibleChildFolder(selected, plugin, excludedFolders)) {
+                // The right pane lists files only; reveal children in the folder column.
+                setOpenFolders(paths => paths.includes(selected.path) ? paths : [...paths, selected.path]);
+            }
             setPath(selected.path); setView('file'); setJump(value => value + 1);
             requestAnimationFrame(scrollToFiles);
         };
         window.addEventListener(FOLDER_SELECTED, choose);
         return () => window.removeEventListener(FOLDER_SELECTED, choose);
-    }, [wide, files]);
+    }, [wide, files, excludedFolders]);
     useEffect(() => {
         const container = fileTreeView.containerEl;
         const reveal = () => {

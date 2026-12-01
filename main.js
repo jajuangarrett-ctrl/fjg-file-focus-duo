@@ -2953,6 +2953,7 @@ const getBookmarkTitle = (title) => {
 };
 
 function Tree(props) {
+    var _a;
     // Global States
     const [openFolders$1, setOpenFolders] = Recoil_index_22(openFolders);
     const [folderFileCountMap$1] = Recoil_index_22(folderFileCountMap);
@@ -2989,6 +2990,8 @@ function Tree(props) {
     // Local States
     const [open, setOpen] = reactExports.useState(props.open);
     const [highlight, setHightlight] = reactExports.useState(false);
+    // Lazy trees do not mount child rows until expanded; the control must exist beforehand.
+    const expandable = (_a = props.hasChildFolders) !== null && _a !== void 0 ? _a : Boolean(props.children);
     const isFolderActive = props.folder.path === activeFolderPath$1;
     const colorfulFolderClassName = getColorfulFolderClassName(props.folder.path, props.plugin);
     const colorfulFolderContentsClassName = getColorfulFolderContentsClassName(props.folder.path, props.plugin);
@@ -2996,7 +2999,7 @@ function Tree(props) {
     reactExports.useEffect(() => setOpen(props.open), [props.open]);
     // --> Icon to be toggled between min(-) and plus(+) Each click sets openFolders Main Component state to save in settings
     const toggle = () => {
-        if (props.children) {
+        if (expandable) {
             // Set State in Main Component for Keeping Folders Open
             if (!open) {
                 setOpenFolders([...openFolders$1, props.folder.path]);
@@ -3096,7 +3099,7 @@ function Tree(props) {
                     (isFolderActive ? ' is-folder-active' : ''), "data-path": props.folder.path }),
                 React.createElement("input", Object.assign({}, getInputProps())),
                 React.createElement("div", { className: "fjgduo-folder-line" },
-                    props.children && React.createElement("button", { className: "fjgduo-icon-div", "data-ignore-swipe": "true", "aria-label": `Expand or collapse ${props.folder.name}`, "aria-expanded": open, onClick: e => { e.stopPropagation(); gesture.cancel(); toggle(); } },
+                    expandable && React.createElement("button", { className: "fjgduo-icon-div", "data-ignore-swipe": "true", "aria-label": `Expand or collapse ${props.folder.name}`, "aria-expanded": open, onClick: e => { e.stopPropagation(); gesture.cancel(); toggle(); } },
                         React.createElement(FaChevronRight, { className: "fjgduo-expand-chevron", "aria-hidden": "true" })),
                     React.createElement("div", Object.assign({ className: `fjgduo-folder-block${pending ? ' is-tap-pending' : ''}`, "data-ignore-swipe": "true", role: "button", tabIndex: 0, "aria-label": `Open ${props.folder.name} folder`, title: "Tap to open; double-tap to go up one folder", onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
@@ -3324,7 +3327,7 @@ function NestedFolders(props) {
                     recursive: false,
                 })
                 : child;
-            return (React.createElement(React.Fragment, { key: child.folder.path }, hasChildFolders ? (React.createElement(Tree, { plugin: plugin, content: child.folder.name, open: isOpen, onClick: () => handleFolderNameClick(child.folder.path), onDoubleClick: () => focusOnFolder(child.folder), onContextMenu: (e) => handleFolderContextMenu({
+            return (React.createElement(React.Fragment, { key: child.folder.path }, hasChildFolders ? (React.createElement(Tree, { plugin: plugin, content: child.folder.name, open: isOpen, hasChildFolders: hasChildFolders, onClick: () => handleFolderNameClick(child.folder.path), onDoubleClick: () => focusOnFolder(child.folder), onContextMenu: (e) => handleFolderContextMenu({
                     event: e,
                     folder: child.folder,
                 }), folder: child.folder }, (!plugin.isMobilePerformanceModeEnabled() || isOpen) && (React.createElement(NestedFolders, { plugin: plugin, folderTree: nestedFolderTree })))) : (React.createElement(Tree, { plugin: plugin, content: child.folder.name, onClick: () => handleFolderNameClick(child.folder.path), onDoubleClick: () => focusOnFolder(child.folder), onContextMenu: (e) => handleFolderContextMenu({
@@ -5357,6 +5360,8 @@ function AdaptiveNavigator({ plugin, fileTreeView, foldProfile, foldRemeasure })
     const [folder, setFolder] = Recoil_index_22(focusedFolder);
     const [topFocus, setTopFocus] = Recoil_index_22(topFolderFocus);
     const [files] = Recoil_index_22(ozFileList);
+    const [excludedFolders$1] = Recoil_index_22(excludedFolders);
+    const [, setOpenFolders] = Recoil_index_22(openFolders);
     const host = reactExports.useRef(null), pane = reactExports.useRef(null), fileStart = reactExports.useRef(null);
     const folderActions = reactExports.useRef([]), fileActions = reactExports.useRef([]);
     const launcher = reactExports.useRef(null);
@@ -5466,6 +5471,10 @@ function AdaptiveNavigator({ plugin, fileTreeView, foldProfile, foldRemeasure })
                 return;
             if (!wide)
                 setFolder(selected);
+            else if (obsidian.Platform.isMobile && hasVisibleChildFolder(selected, plugin, excludedFolders$1)) {
+                // The right pane lists files only; reveal children in the folder column.
+                setOpenFolders(paths => paths.includes(selected.path) ? paths : [...paths, selected.path]);
+            }
             setPath(selected.path);
             setView('file');
             setJump(value => value + 1);
@@ -5473,7 +5482,7 @@ function AdaptiveNavigator({ plugin, fileTreeView, foldProfile, foldRemeasure })
         };
         window.addEventListener(FOLDER_SELECTED, choose);
         return () => window.removeEventListener(FOLDER_SELECTED, choose);
-    }, [wide, files]);
+    }, [wide, files, excludedFolders$1]);
     reactExports.useEffect(() => {
         const container = fileTreeView.containerEl;
         const reveal = () => {

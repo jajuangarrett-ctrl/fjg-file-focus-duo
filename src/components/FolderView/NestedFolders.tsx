@@ -247,6 +247,7 @@ export function NestedFolders(props: NestedFoldersProps) {
                                     plugin={plugin}
                                     content={child.folder.name}
                                     open={isOpen}
+                                    hasChildFolders={hasChildFolders}
                                     onClick={() => handleFolderNameClick(child.folder.path)}
                                     onDoubleClick={() => focusOnFolder(child.folder)}
                                     onContextMenu={(e: MouseEvent | TouchEvent) =>
