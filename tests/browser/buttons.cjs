@@ -10,10 +10,10 @@ await page.waitForTimeout(250);
 async function open(){await page.getByRole('button',{name:'All File Focus buttons',exact:true}).click();}
 const sheet=page.locator('.duo-all-buttons');
 await open();
-const expected=['home','brief','tasks','agenda','voice','dashboard','new-folder','folder-tags','omnisearch','follow','folder-sort','folder-path','collapse','expand','search','new-note','delete-note','quick-format','properties','move-note','auto-title','semantic-links','copy-text','copy-path','file-sort','back','folders','root','recent','bookmarks'];
+const expected=['home','folder-navigator','brief','tasks','agenda','voice','dashboard','new-folder','folder-tags','omnisearch','follow','folder-sort','folder-path','collapse','expand','search','new-note','delete-note','quick-format','properties','move-note','auto-title','semantic-links','copy-text','copy-path','file-sort','back','folders','root','recent','bookmarks'];
 for(const id of expected)assert.equal(await sheet.locator(`[data-action-id="${id}"]`).count(),1,`Missing button ${id}`);
 assert.ok((await sheet.locator('button').evaluateAll(bs=>bs.every(b=>b.getBoundingClientRect().height>=44))));
-assert.equal(await sheet.locator('[data-action-id="folder-navigator"]').count(),0);
+assert.equal(await sheet.locator('[data-action-id="folder-navigator"]').count(),1);
 await page.getByRole('searchbox',{name:'Find a button'}).fill('omnisearch');
 assert.equal(await sheet.locator('button:visible').count(),1);
 await sheet.getByRole('button',{name:'Open Omnisearch',exact:true}).click();
@@ -29,6 +29,6 @@ assert.ok(await page.getByRole('searchbox',{name:'Search files by name or tag'})
 await page.getByRole('searchbox',{name:'Search files by name or tag'}).fill('all: Visible text file');await page.waitForTimeout(200);
 assert.ok(await page.getByRole('button',{name:'Open Visible text file',exact:true}).isVisible());
 assert.deepEqual(errors,[]);
-console.log('PASS: original toolbar action coverage, 44px targets, searchable buttons/empty state, removed Folder Navigator stays absent, Omnisearch missing/available, root search, TXT visibility; no page errors.');
+console.log('PASS: original toolbar action coverage, 44px targets, searchable buttons/empty state, Folder Navigator listed once, Omnisearch missing/available, root search, TXT visibility; no page errors.');
 await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -234,19 +234,22 @@ export function AdaptiveNavigator({plugin, fileTreeView, foldProfile, foldRemeas
         requestAnimationFrame(()=>refreshShortcuts(value=>value+1));
     };
     const toolbar = <div className={`duo-toolbar${plugin.settings.fixedHeaderInFileList ? ' duo-toolbar-fixed' : ''}`} role="toolbar" aria-label="File Focus Duo">
+        <div className="duo-toolbar-heading">
         <button className="duo-back" data-ignore-swipe="true" aria-label={nextBack} title={`${plugin.app.vault.getName()} / ${path || ''}`} onClick={goBack} onContextMenu={e => {e.preventDefault();jumpToRoot();}} {...backPress}>
             {atRoot && !focusMode && !topFocus ? <span className="duo-close-icon" aria-hidden="true">×</span> : <Icons.FaArrowCircleLeft/>}
             <span className="duo-breadcrumb"><span className="duo-crumb-first">{crumb.first}</span>{crumb.last && <><span className="duo-crumb-middle"> / {crumb.collapsed ? '… / ' : ''}</span><span className="duo-crumb-last">{crumb.last}</span></>}</span>
         </button>
+        <button data-ignore-swipe="true" aria-label="All File Focus buttons" title="All File Focus buttons" onClick={allButtons} onContextMenu={e=>{e.preventDefault();overflow(e);}}>⋯</button>
+        </div>
         <div className="duo-icon-row">
         <button data-ignore-swipe="true" aria-label="Open Omnisearch" title="Open Omnisearch" onClick={e => folderAction('omnisearch',e)}><Icons.IoIosSearch aria-hidden="true"/></button>
         <button data-ignore-swipe="true" aria-label="New note" title="New note" onClick={e => fileAction('new-note',e)}><Icons.IoIosAddCircle/></button>
-        <button data-ignore-swipe="true" aria-label="Talk to Vault" title="Talk to Vault" onClick={() => plugin.openVaultVoice({ folder: path, note: plugin.app.workspace.getActiveFile()?.path || '' })}><LuMic aria-hidden="true"/></button>
         <button data-ignore-swipe="true" aria-label="Open Vault Control Center" title="Vault Control Center" onClick={e => folderAction('home',e)}><Icons.FaHome aria-hidden="true"/></button>
+        <button data-ignore-swipe="true" aria-label="Open Folder Navigator" title="Open Folder Navigator" onClick={e => folderAction('folder-navigator',e)}><Icons.FaFolderOpen aria-hidden="true"/></button>
+        <button data-ignore-swipe="true" aria-label="Talk to Vault" title="Talk to Vault" onClick={() => plugin.openVaultVoice({ folder: path, note: plugin.app.workspace.getActiveFile()?.path || '' })}><LuMic aria-hidden="true"/></button>
         <button data-ignore-swipe="true" aria-label="Open FJG Objective Manager" title="FJG Objective Manager" onClick={e => folderAction('tasks',e)}><Icons.LuListChecks aria-hidden="true"/></button>
         <button data-ignore-swipe="true" aria-label="Recent" title="Recent" aria-haspopup="dialog" onClick={() => openLauncher('recent')}><Icons.FaHistory/></button>
         <button data-ignore-swipe="true" aria-label="Bookmarks" title="Bookmarks" aria-haspopup="dialog" onClick={() => openLauncher('bookmarks')}><Icons.FaRegBookmark/></button>
-        <button data-ignore-swipe="true" aria-label="All File Focus buttons" title="All File Focus buttons" onClick={allButtons} onContextMenu={e=>{e.preventDefault();overflow(e);}}>⋯</button>
         </div>
     </div>;
     const resize = (e: React.PointerEvent<HTMLDivElement>) => {

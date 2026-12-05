@@ -3342,6 +3342,7 @@ function useForceUpdate() {
     return () => setValue((value) => value + 1);
 }
 
+const FOLDER_NAVIGATOR_COMMAND_ID = 'fjg-note-navigator-toolbar:open-folder-navigator';
 const OMNISEARCH_COMMAND_ID = 'omnisearch:show-modal';
 const VAULT_CONTROL_CENTER_COMMAND_ID = 'vault-control-center:open-vault-control-center';
 const FJG_TASK_MANAGER_COMMAND_ID = 'fjg-task-manager:open-dashboard';
@@ -3533,6 +3534,15 @@ function MainFolder(props) {
         sortMenu.showAtPosition(menuPosition(e));
         return false;
     };
+    const openFolderNavigator = () => {
+        var _a;
+        const commands = app.commands;
+        if (!((_a = commands === null || commands === void 0 ? void 0 : commands.commands) === null || _a === void 0 ? void 0 : _a[FOLDER_NAVIGATOR_COMMAND_ID]) || !(commands === null || commands === void 0 ? void 0 : commands.executeCommandById)) {
+            new obsidian.Notice('Enable or update FJG Note Navigator Toolbar to open Folder Navigator.');
+            return;
+        }
+        commands.executeCommandById(FOLDER_NAVIGATOR_COMMAND_ID);
+    };
     const openOmnisearch = () => {
         var _a;
         const commands = plugin.app.commands;
@@ -3568,6 +3578,7 @@ function MainFolder(props) {
     if (props.actionsRef)
         props.actionsRef.current = [
             { id: 'home', title: 'Open Vault Control Center', run: openVaultControlCenter },
+            { id: 'folder-navigator', title: 'Open Folder Navigator', run: openFolderNavigator },
             { id: 'brief', title: 'Open Inbox Morning Brief', run: () => plugin.openInboxMorningBrief() },
             { id: 'tasks', title: 'Open FJG Task Manager Dashboard', run: openTaskManagerDashboard },
             { id: 'agenda', title: 'Open Agenda Center', run: openAgendaCenter },
@@ -3586,6 +3597,8 @@ function MainFolder(props) {
         !props.adaptive && React.createElement("div", { className: "fjgduo-folders-action-items fjgduo-tree-header-fixed" },
             React.createElement(ToolbarButton, { label: "Open Vault Control Center", onClick: () => void openVaultControlCenter() },
                 React.createElement(FaHome, null)),
+            React.createElement(ToolbarButton, { label: "Open Folder Navigator", onClick: openFolderNavigator, className: "fjg-folder-navigator-button" },
+                React.createElement(FaFolderOpen, { "aria-hidden": "true" })),
             React.createElement(ToolbarButton, { label: "Open Inbox Morning Brief", onClick: () => {
                     void plugin.openInboxMorningBrief();
                 } },
@@ -5626,31 +5639,34 @@ function AdaptiveNavigator({ plugin, fileTreeView, foldProfile, foldRemeasure })
         requestAnimationFrame(() => refreshShortcuts(value => value + 1));
     };
     const toolbar = React.createElement("div", { className: `duo-toolbar${plugin.settings.fixedHeaderInFileList ? ' duo-toolbar-fixed' : ''}`, role: "toolbar", "aria-label": "File Focus Duo" },
-        React.createElement("button", Object.assign({ className: "duo-back", "data-ignore-swipe": "true", "aria-label": nextBack, title: `${plugin.app.vault.getName()} / ${path || ''}`, onClick: goBack, onContextMenu: e => { e.preventDefault(); jumpToRoot(); } }, backPress),
-            atRoot && !focusMode && !topFocus ? React.createElement("span", { className: "duo-close-icon", "aria-hidden": "true" }, "\u00D7") : React.createElement(FaArrowCircleLeft, null),
-            React.createElement("span", { className: "duo-breadcrumb" },
-                React.createElement("span", { className: "duo-crumb-first" }, crumb.first),
-                crumb.last && React.createElement(React.Fragment, null,
-                    React.createElement("span", { className: "duo-crumb-middle" },
-                        " / ",
-                        crumb.collapsed ? '… / ' : ''),
-                    React.createElement("span", { className: "duo-crumb-last" }, crumb.last)))),
+        React.createElement("div", { className: "duo-toolbar-heading" },
+            React.createElement("button", Object.assign({ className: "duo-back", "data-ignore-swipe": "true", "aria-label": nextBack, title: `${plugin.app.vault.getName()} / ${path || ''}`, onClick: goBack, onContextMenu: e => { e.preventDefault(); jumpToRoot(); } }, backPress),
+                atRoot && !focusMode && !topFocus ? React.createElement("span", { className: "duo-close-icon", "aria-hidden": "true" }, "\u00D7") : React.createElement(FaArrowCircleLeft, null),
+                React.createElement("span", { className: "duo-breadcrumb" },
+                    React.createElement("span", { className: "duo-crumb-first" }, crumb.first),
+                    crumb.last && React.createElement(React.Fragment, null,
+                        React.createElement("span", { className: "duo-crumb-middle" },
+                            " / ",
+                            crumb.collapsed ? '… / ' : ''),
+                        React.createElement("span", { className: "duo-crumb-last" }, crumb.last)))),
+            React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "All File Focus buttons", title: "All File Focus buttons", onClick: allButtons, onContextMenu: e => { e.preventDefault(); overflow(e); } }, "\u22EF")),
         React.createElement("div", { className: "duo-icon-row" },
             React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "Open Omnisearch", title: "Open Omnisearch", onClick: e => folderAction('omnisearch', e) },
                 React.createElement(IoIosSearch, { "aria-hidden": "true" })),
             React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "New note", title: "New note", onClick: e => fileAction('new-note', e) },
                 React.createElement(IoIosAddCircle, null)),
-            React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "Talk to Vault", title: "Talk to Vault", onClick: () => { var _a; return plugin.openVaultVoice({ folder: path, note: ((_a = plugin.app.workspace.getActiveFile()) === null || _a === void 0 ? void 0 : _a.path) || '' }); } },
-                React.createElement(LuMic, { "aria-hidden": "true" })),
             React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "Open Vault Control Center", title: "Vault Control Center", onClick: e => folderAction('home', e) },
                 React.createElement(FaHome, { "aria-hidden": "true" })),
+            React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "Open Folder Navigator", title: "Open Folder Navigator", onClick: e => folderAction('folder-navigator', e) },
+                React.createElement(FaFolderOpen, { "aria-hidden": "true" })),
+            React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "Talk to Vault", title: "Talk to Vault", onClick: () => { var _a; return plugin.openVaultVoice({ folder: path, note: ((_a = plugin.app.workspace.getActiveFile()) === null || _a === void 0 ? void 0 : _a.path) || '' }); } },
+                React.createElement(LuMic, { "aria-hidden": "true" })),
             React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "Open FJG Objective Manager", title: "FJG Objective Manager", onClick: e => folderAction('tasks', e) },
                 React.createElement(LuListChecks, { "aria-hidden": "true" })),
             React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "Recent", title: "Recent", "aria-haspopup": "dialog", onClick: () => openLauncher('recent') },
                 React.createElement(FaHistory, null)),
             React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "Bookmarks", title: "Bookmarks", "aria-haspopup": "dialog", onClick: () => openLauncher('bookmarks') },
-                React.createElement(FaRegBookmark, null)),
-            React.createElement("button", { "data-ignore-swipe": "true", "aria-label": "All File Focus buttons", title: "All File Focus buttons", onClick: allButtons, onContextMenu: e => { e.preventDefault(); overflow(e); } }, "\u22EF")));
+                React.createElement(FaRegBookmark, null))));
     const resize = (e) => {
         if (!host.current)
             return;

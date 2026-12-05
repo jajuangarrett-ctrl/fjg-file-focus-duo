@@ -1073,7 +1073,8 @@ body.is-mobile .duo-navigator.duo-wide .duo-columns { height:calc(100% - 96px); 
 
 /* Layout handoff: separate navigation and actions without overlapping hit areas. */
 .duo-navigator .duo-toolbar { display:flex; flex-direction:column; height:auto; min-height:88px; overflow:visible; }
-.duo-navigator .duo-toolbar button.duo-back { width:100%; flex:0 0 44px; padding-inline:8px; gap:6px; }
+.duo-navigator .duo-toolbar-heading { display:flex; width:100%; min-height:44px; }
+.duo-navigator .duo-toolbar-heading button.duo-back { flex:1 1 auto; padding-inline:8px; gap:6px; }
 .duo-navigator .duo-icon-row { display:flex; flex-wrap:wrap; justify-content:flex-end; width:100%; min-height:44px; height:auto; flex:none; overflow:visible; }
 .duo-navigator .duo-icon-row button { flex:0 0 44px; }
 .duo-navigator .duo-back .duo-breadcrumb { display:flex; flex:1; min-width:0; align-items:center; }
@@ -1145,8 +1146,8 @@ body.is-mobile .workspace-drawer.mod-left:has(.workspace-leaf.mod-active .duo-na
 .duo-navigator.duo-compact .duo-columns { flex:none; }
 .duo-navigator.duo-root-folders-only .duo-folder-column { height:auto; }
 
-/* Keep controls large on the folded/compact phone without leaving a lone
-   overflow action on a second line. At narrow widths use two even rows. */
+/* Menu sits with the breadcrumb; the eight direct actions still fit in
+   two even rows at narrow phone widths, or one row when space permits. */
 body.is-phone .duo-navigator.duo-compact .duo-toolbar { container:duo-compact-toolbar / inline-size; }
 body.is-phone .duo-navigator.duo-compact .duo-icon-row { display:grid; grid-template-columns:repeat(4,minmax(44px,1fr)); }
 @container duo-compact-toolbar (min-width: 368px) {

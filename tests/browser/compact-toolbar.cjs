@@ -58,22 +58,39 @@ const http = require('node:http');
         return [...row.querySelectorAll('button')].map(button => {const b = button.getBoundingClientRect(); return {label: button.ariaLabel, x: b.x, y: b.y, right: b.right, bottom: b.bottom, width: b.width, height: b.height, contained: b.left >= r.left - .5 && b.right <= r.right + .5};});
       });
       assert.equal(rects.length, 8);
+      const overflow = toolbar.locator('.duo-toolbar-heading').getByRole('button', {name: 'All File Focus buttons', exact: true});
+      const overflowTarget = await overflow.boundingBox();
+      const backTarget = await toolbar.locator('.duo-back').boundingBox();
+      assert.ok(overflowTarget.width >= 44 && overflowTarget.height >= 44);
+      assert.ok(backTarget.x + backTarget.width <= overflowTarget.x + .5);
+      assert.equal(new Set(rects.map(rect => rect.y)).size, width < 368 ? 2 : 1);
+      const home = rects.findIndex(rect => rect.label === 'Open Vault Control Center');
+      const folder = rects[home + 1];
+      assert.ok(home >= 0);
+      assert.equal(folder.label, 'Open Folder Navigator');
+      assert.equal(folder.y, rects[home].y);
+      assert.ok(Math.abs(folder.x - rects[home].right) <= .5);
       assert.ok(rects.every(b => b.width >= 44 && b.height >= 44 && b.contained));
       for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
         const a = rects[i], b = rects[j]; assert.ok(a.right <= b.x + .5 || b.right <= a.x + .5 || a.bottom <= b.y + .5 || b.bottom <= a.y + .5, 'overlapping toolbar targets');
       }
       await toolbar.getByRole('button', {name: 'Open Vault Control Center', exact: true}).click();
       assert.ok((await page.evaluate(() => window.notices)).some(n => n.includes('Vault Control Center')));
+      const navigator = toolbar.getByRole('button', {name: 'Open Folder Navigator', exact: true});
+      await navigator.tap();
+      assert.ok((await page.evaluate(() => window.notices)).some(n => n.includes('Enable or update FJG Note Navigator Toolbar')));
       await toolbar.getByRole('button', {name: 'Open FJG Objective Manager', exact: true}).click();
       assert.ok((await page.evaluate(() => window.notices)).some(n => n.includes('Task Manager')));
       await page.evaluate(() => {
         window.executedCommands = [];
         window.fixture.app.commands.commands['fjg-task-manager:open-dashboard'] = {};
+        window.fixture.app.commands.commands['fjg-note-navigator-toolbar:open-folder-navigator'] = {};
         window.fixture.app.commands.executeCommandById = id => {window.executedCommands.push(id); return true;};
       });
       await toolbar.getByRole('button', {name: 'Open Vault Control Center', exact: true}).click();
       await toolbar.getByRole('button', {name: 'Open FJG Objective Manager', exact: true}).click();
-      assert.deepEqual(await page.evaluate(() => window.executedCommands), ['vault-control-center:open-vault-control-center', 'fjg-task-manager:open-dashboard']);
+      await navigator.tap();
+      assert.deepEqual(await page.evaluate(() => window.executedCommands), ['vault-control-center:open-vault-control-center', 'fjg-task-manager:open-dashboard', 'fjg-note-navigator-toolbar:open-folder-navigator']);
       await toolbar.getByRole('button', {name: 'Talk to Vault', exact: true}).click();
       assert.equal(await page.evaluate(() => window.voiceSelection.folder), '');
       await page.evaluate(() => window.dispatchEvent(new CustomEvent('fjg-vcc-folder-context', {detail: {path: 'Projects/Subfolder'}})));
@@ -94,6 +111,6 @@ const http = require('node:http');
       results.push({width, height, before, after});
     }
     console.log(JSON.stringify(results, null, 2));
-    console.log('PASS: compact header/search, more visible actions, context/switching, 44px non-overlapping toolbar buttons, missing/available companion commands and voice access at five mobile sizes.');
+    console.log('PASS: compact header/search, more visible actions, context/switching, 44px non-overlapping toolbar buttons, missing/available companion commands, Navigator beside Home, and voice access at five mobile sizes.');
   } finally {if (browser) await browser.close(); await new Promise(resolve => server.close(resolve));}
 })().catch(error => {console.error(error); process.exitCode = 1;});

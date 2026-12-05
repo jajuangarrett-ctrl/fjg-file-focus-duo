@@ -315,6 +315,7 @@ export function MainFolder(props: FolderProps) {
 
     if (props.actionsRef) props.actionsRef.current = [
         { id: 'home', title: 'Open Vault Control Center', run: openVaultControlCenter },
+        { id: 'folder-navigator', title: 'Open Folder Navigator', run: openFolderNavigator },
         { id: 'brief', title: 'Open Inbox Morning Brief', run: () => plugin.openInboxMorningBrief() },
         { id: 'tasks', title: 'Open FJG Task Manager Dashboard', run: openTaskManagerDashboard },
         { id: 'agenda', title: 'Open Agenda Center', run: openAgendaCenter },
@@ -335,6 +336,9 @@ export function MainFolder(props: FolderProps) {
             {!props.adaptive && <div className="fjgduo-folders-action-items fjgduo-tree-header-fixed">
                 <ToolbarButton label="Open Vault Control Center" onClick={() => void openVaultControlCenter()}>
                     <Icons.FaHome />
+                </ToolbarButton>
+                <ToolbarButton label="Open Folder Navigator" onClick={openFolderNavigator} className="fjg-folder-navigator-button">
+                    <Icons.FaFolderOpen aria-hidden="true" />
                 </ToolbarButton>
                 <ToolbarButton
                     label="Open Inbox Morning Brief"

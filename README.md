@@ -1,3 +1,7 @@
+## Folder Navigator beside Home — 0.1.24
+
+Open Folder Navigator directly beside Home in the Duo toolbar, or choose it from Shortcuts / All File Focus buttons. It uses the FJG Note Navigator Toolbar command. Folded layouts keep both buttons on the same row with at least 44px touch targets.
+
 ## Show real HTML in folder browsing — 0.1.21
 
 Duo's folder file list and file-name search show `.html` and `.htm` files only when their contents look like an HTML page. Plain text and fenced code examples renamed to HTML no longer appear in those lists. Ordinary text and Markdown files, existing bookmarks, and direct opens are unchanged. Files are not moved or deleted.
