@@ -1,3 +1,4 @@
+import type { OpenedVaultResult } from './objective-card';
 export interface VaultFile { path: string; size: number }
 export interface VaultSearchRequest { query: string; folder: string; mode: string; offset: number }
 export interface VaultSearchResult {
@@ -17,7 +18,7 @@ export interface VaultPort {
   process(path: string, change: (content: string) => string): Promise<void>;
   create(path: string, content: string): Promise<void>;
   exists(path: string): boolean;
-  open(path: string): Promise<void>;
+  open(path: string): Promise<OpenedVaultResult | void>;
 }
 
 const string = { type: 'string' };
@@ -134,7 +135,7 @@ export class VaultLiveTools {
     }
     const file = this.port.files().find((file) => file.path === path);
     if (!file) throw new Error('The exact file path was not found. Search again.');
-    if (name === 'open_note') { await this.port.open(path); this.source(path); return { opened: true, path }; }
+    if (name === 'open_note') { const kind = await this.port.open(path); this.source(path); return { opened: true, path, ...(kind === 'objective' ? { view: 'objective card' } : {}) }; }
     if (!canReadText(path)) return { path, size: file.size, error: 'Binary attachment contents are not available through text tools. You can open this file.' };
     if (file.size > 512000) throw new Error('This note is too large for live reading. Open it or use a smaller note.');
     const content = await this.port.read(path); this.check();

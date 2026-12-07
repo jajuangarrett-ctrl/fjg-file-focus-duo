@@ -6,7 +6,7 @@ const { chromium } = require('playwright-core');
 
 (async () => {
   const mock = `
-export class TFile { constructor(path) { this.path=path; this.stat={size:40}; this.parent={path:path.split('/').slice(0,-1).join('/')}; } }
+export class TFile { constructor(path) { this.path=path; this.extension=path.split('.').pop(); this.stat={size:40}; this.parent={path:path.split('/').slice(0,-1).join('/')}; } }
 export const Platform={isMobile:true};
 export class FileView { constructor(file){this.file=file;} }
 export class WorkspaceMobileDrawer {
@@ -73,17 +73,20 @@ proto.addClass=function(...v){this.classList.add(...v)};proto.setText=function(t
 proto.createEl=function(tag,o={}){const el=document.createElement(tag);if(o.text)el.textContent=o.text;if(o.cls)el.className=o.cls;for(const k of ['type','value','href','placeholder'])if(o[k])el[k]=o[k];Object.entries(o.attr||{}).forEach(([k,v])=>el.setAttribute(k,v));this.append(el);return el;};
 proto.createDiv=function(o){return this.createEl('div',o)};proto.createSpan=function(o){return this.createEl('span',o)};
 const files=Array.from({length:25},(_,i)=>new TFile('Notes/Summer '+String(i).padStart(2,'0')+'.md')).concat(new TFile('Files/Budget.pdf'),new TFile('Notes/Other.md'));
+window.addCardFixture=()=>files.push(new TFile('Objectives/Review - Objective.md'));
 const rootSplit={};
 const leaves=[];
 const workspace={rootSplit,containerEl:document.querySelector('.workspace'),activeLeaf:null,getActiveFile:()=>workspace.activeLeaf?.view.file,
   leftSplit:new WorkspaceMobileDrawer(),rightSplit:new WorkspaceMobileDrawer(),
   getLeavesOfType:()=>leaves,iterateRootLeaves:visit=>leaves.forEach(visit),
-  getLeaf:()=>{window.leavesCreated++;const leaf={getRoot:()=>rootSplit,view:new FileView(null),getViewState:()=>({state:{file:leaf.view.file?.path}}),
-    openFile:async f=>{if(window.failNote===f.path)throw Error('Synthetic file open failure');leaf.view.file=f;window.noteOpens.push(f.path);}};leaves.push(leaf);return leaf;},
-  revealLeaf:async leaf=>{const note=document.querySelector('#note-title');note.textContent=leaf.view.file.path;window.opened.push(leaf.view.file.path);},
+  getLeaf:()=>{window.leavesCreated++;const leaf={getRoot:()=>rootSplit,view:new FileView(null),getViewState:()=>leaf.objectiveId?{type:'fjg-task-manager-objective-card',state:{objectiveId:leaf.objectiveId}}:({state:{file:leaf.view.file?.path}}),
+    openFile:async f=>{if(window.failNote===f.path)throw Error('Synthetic file open failure');leaf.objectiveId='';leaf.view.file=f;window.noteOpens.push(f.path);}};leaves.push(leaf);return leaf;},
+  revealLeaf:async leaf=>{const note=document.querySelector('#note-title');const title=leaf.objectiveId?'Objective card: Review':leaf.view.file.path;note.textContent=title;window.opened.push(title);},
   setActiveLeaf:(leaf,{focus})=>{workspace.activeLeaf=leaf;if(focus)throw Error('Should not summon note keyboard');}};
 window.workspaceFixture=workspace;
-const app={vault:{getName:()=>'Synthetic vault',getFiles:()=>files,getAbstractFileByPath:path=>files.find(f=>f.path===path),read:async f=>{window.reads++;return f.path.includes('Other')?'quiet winter':'summer program';}},workspace};
+const manager={resolveVoiceObjective:file=>file.path==='Objectives/Review - Objective.md'?'review-id':undefined,
+ showVoiceObjective:async(leaf,id)=>{leaf.view.file=null;leaf.objectiveId=id;}};
+const app={plugins:{getPlugin:id=>id==='fjg-task-manager'?manager:undefined},vault:{getName:()=>'Synthetic vault',getFiles:()=>files,getAbstractFileByPath:path=>files.find(f=>f.path===path),read:async f=>{window.reads++;return f.path.includes('Other')||f.path.includes('Objectives/')?'quiet winter':'summer program';}},workspace};
 const plugin={settings:{liveApiKey:'',liveBackendModel:'fixture'},resolveVoiceApiKey:async()=>{window.startOrder.push('key-read');window.keyCalls++;await new Promise(r=>setTimeout(r,40));return 'fixture-key';},revealFolderPath:async()=>{window.folderReveals++;}};
 window.openVoice=()=>{window.voice=new VaultVoiceModal(app,plugin,{folder:'Unrelated',note:''},()=>window.releases++);window.voice.openResponsive();};
 window.tool=(name,args)=>{const d='inject',id='inject'+(++eventId),ch=window.peer.channel;ch.event({type:'response.event',delegation_id:d,event:{type:'response.created',response:{id}}});
@@ -341,6 +344,22 @@ window.openVoice();`;
     await page.getByRole('button',{name:'Expand conversation',exact:true}).waitFor();
     assert.equal(await page.locator('.fjgduo-vault-live-restore-dock').count(),0);
     assert.equal(await page.evaluate(()=>window.folderReveals),1);
+    await page.keyboard.press('Escape');await page.locator('.modal').waitFor({state:'detached'});
+    // Exact objective selection opens the card on the wide canvas and stays
+    // open when folded, without opening Markdown or losing the chat.
+    await page.setViewportSize({width:844,height:390});
+    await page.evaluate(()=>{window.mobile.isMobile=true;window.addCardFixture();window.openVoice();});
+    await split.waitFor();
+    await centerTap(split.getByRole('button',{name:'Type a message',exact:true}));
+    await input.fill('Find winter review');await centerTap(send);
+    await centerTap(page.getByRole('link',{name:'Open Objectives/Review - Objective.md',exact:true}));
+    await page.getByText('Objective card: Review',{exact:true}).waitFor();
+    assert.equal(await split.count(),1);
+    assert.ok(!(await page.evaluate(()=>window.noteOpens)).includes('Objectives/Review - Objective.md'));
+    await input.fill('Draft beside the objective');
+    await page.locator('#note').focus();
+    await page.setViewportSize({width:390,height:844});await restore.waitFor();
+    await centerTap(restore);assert.equal(await input.inputValue(),'Draft beside the objective');
     await page.keyboard.press('Escape');await page.locator('.modal').waitFor({state:'detached'});
     assert.deepEqual(errors,[]);
     console.log('PASS: inline typed composer, no requests on open/toggle/empty submit, exact AI tool continuation, spoken transcript in same conversation, follow-up, keyboard input, busy duplicate block, mic opt-in only, end/restart, 320/390/670/844/1024/1200px layout and 44px buttons. Also passed: visual viewport keyboard, mobile inline search cancel and failed selection, note handoff to the full canvas, retained playback/connection, direct tool open and tab reuse, one-tap mute, restore, and desktop result modal. Typed null/omitted delegation IDs, tap-before-key startup, compact and wide keyboard hit testing, wide native note/menu hit testing, fold/draft continuity, initial active/empty wide launch, first selection while docked, sliding drawer settling and pinned narrower-root fallback passed. Synthetic API/audio only.');

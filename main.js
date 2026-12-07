@@ -7078,6 +7078,21 @@ class FileTreeAlternativePluginSettingsTab extends obsidian.PluginSettingTab {
     }
 }
 
+const OBJECTIVE_CARD_VIEW = 'fjg-task-manager-objective-card';
+function objectiveCardFor(app, file) {
+    var _a, _b;
+    if (file.extension !== 'md')
+        return;
+    const manager = (_b = (_a = app
+        .plugins) === null || _a === void 0 ? void 0 : _a.getPlugin) === null || _b === void 0 ? void 0 : _b.call(_a, 'fjg-task-manager');
+    if (typeof (manager === null || manager === void 0 ? void 0 : manager.resolveVoiceObjective) !== 'function' || typeof manager.showVoiceObjective !== 'function')
+        return;
+    const id = manager.resolveVoiceObjective(file);
+    if (!id)
+        return;
+    return { id, open: (leaf) => manager.showVoiceObjective(leaf, id, file) };
+}
+
 /** Tracks completed function items, not empty lifecycle snapshots. Serializes writes and deduplicates call IDs. */
 class LiveToolLoop {
     constructor(execute, send) {
@@ -7308,9 +7323,9 @@ class VaultLiveTools {
             if (!file)
                 throw new Error('The exact file path was not found. Search again.');
             if (name === 'open_note') {
-                yield this.port.open(path);
+                const kind = yield this.port.open(path);
                 this.source(path);
-                return { opened: true, path };
+                return Object.assign({ opened: true, path }, (kind === 'objective' ? { view: 'objective card' } : {}));
             }
             if (!canReadText(path))
                 return { path, size: file.size, error: 'Binary attachment contents are not available through text tools. You can open this file.' };
@@ -8510,6 +8525,7 @@ class VaultVoiceModal extends obsidian.Modal {
             canSplitVoice(this.workspaceWidth, this.presentation === 'split');
     }
     mountSplit() {
+        var _a;
         const host = this.workspaceHost;
         if (!host || this.presentation !== 'minimized' || !this.isWideWorkspace())
             return;
@@ -8525,7 +8541,7 @@ class VaultVoiceModal extends obsidian.Modal {
         header.createEl('h2', { cls: 'fjgduo-vault-live-split-title', text: 'Talk to your vault' });
         const actions = header.createDiv({ cls: 'fjgduo-vault-live-split-actions' });
         const note = actions.createEl('button', {
-            text: this.app.workspace.getActiveFile() ? 'Show Note' : 'Hide Chat',
+            text: ((_a = this.app.workspace.activeLeaf) === null || _a === void 0 ? void 0 : _a.getViewState().type) === OBJECTIVE_CARD_VIEW ? 'Show Objective' : this.app.workspace.getActiveFile() ? 'Show Note' : 'Hide Chat',
             cls: 'fjgduo-vault-live-note-only', attr: { type: 'button', 'data-ignore-swipe': '' }
         });
         note.addEventListener('click', () => this.showNoteOnly());
@@ -8704,25 +8720,34 @@ class VaultVoiceModal extends obsidian.Modal {
             if (!canPresent())
                 throw new Error('Conversation closed.');
             const file = this.file(path);
+            const objective = objectiveCardFor(this.app, file);
             const workspace = this.app.workspace;
             if (obsidian.Platform.isMobile) {
                 // Prefer the active exact document, then an existing exact root tab.
                 // Never replace an unrelated, pinned, linked or sidebar tab.
                 const opensFile = (leaf) => {
-                    var _a, _b;
+                    var _a, _b, _c;
                     if (!leaf || leaf.getRoot() !== workspace.rootSplit)
                         return false;
+                    if (objective) {
+                        const state = leaf.getViewState();
+                        return state.type === OBJECTIVE_CARD_VIEW && ((_a = state.state) === null || _a === void 0 ? void 0 : _a.objectiveId) === objective.id;
+                    }
                     if (leaf.view instanceof obsidian.FileView)
-                        return ((_a = leaf.view.file) === null || _a === void 0 ? void 0 : _a.path) === path;
-                    return leaf.isDeferred && ((_b = leaf.getViewState().state) === null || _b === void 0 ? void 0 : _b.file) === path;
+                        return ((_b = leaf.view.file) === null || _b === void 0 ? void 0 : _b.path) === path;
+                    return leaf.isDeferred && ((_c = leaf.getViewState().state) === null || _c === void 0 ? void 0 : _c.file) === path;
                 };
                 let existing = opensFile(workspace.activeLeaf) ? workspace.activeLeaf : null;
                 if (!existing)
                     workspace.iterateRootLeaves(leaf => { if (!existing && opensFile(leaf))
                         existing = leaf; });
                 const leaf = existing || workspace.getLeaf('tab');
-                if (!existing)
-                    yield leaf.openFile(file, { active: false });
+                if (!existing) {
+                    if (objective)
+                        yield objective.open(leaf);
+                    else
+                        yield leaf.openFile(file, { active: false });
+                }
                 if (!canPresent())
                     throw new Error('Conversation closed.');
                 yield workspace.revealLeaf(leaf);
@@ -8732,7 +8757,7 @@ class VaultVoiceModal extends obsidian.Modal {
                 // Do not reveal the folder on this route: that opens the drawer in front of the note.
                 this.collapseNativeDrawers();
                 this.voiceSelection.note = path;
-                (_b = (_a = this.splitPanel) === null || _a === void 0 ? void 0 : _a.querySelector('.fjgduo-vault-live-note-only')) === null || _b === void 0 ? void 0 : _b.setText('Show Note');
+                (_b = (_a = this.splitPanel) === null || _a === void 0 ? void 0 : _a.querySelector('.fjgduo-vault-live-note-only')) === null || _b === void 0 ? void 0 : _b.setText(objective ? 'Show Objective' : 'Show Note');
                 this.closeMobileResults();
                 if (this.presentation === 'shown')
                     this.minimizeMobile(this.isWideWorkspace());
@@ -8740,16 +8765,22 @@ class VaultVoiceModal extends obsidian.Modal {
                     this.mountSplit();
                 else if (this.presentation === 'minimizing' && !this.manualNoteOnly && this.isWideWorkspace())
                     this.pendingSplit = true;
-                return;
+                return objective ? 'objective' : 'note';
             }
-            const existing = workspace.getLeavesOfType('markdown').find((leaf) => { var _a; return ((_a = leaf.getViewState().state) === null || _a === void 0 ? void 0 : _a.file) === path; });
+            const existing = objective
+                ? workspace.getLeavesOfType(OBJECTIVE_CARD_VIEW).find(leaf => { var _a; return ((_a = leaf.getViewState().state) === null || _a === void 0 ? void 0 : _a.objectiveId) === objective.id; })
+                : workspace.getLeavesOfType('markdown').find(leaf => { var _a; return ((_a = leaf.getViewState().state) === null || _a === void 0 ? void 0 : _a.file) === path; });
             const leaf = existing || workspace.getLeaf('tab');
-            yield leaf.openFile(file);
+            if (objective)
+                yield objective.open(leaf);
+            else
+                yield leaf.openFile(file);
             this.voiceSelection.note = path;
-            if (file.parent)
+            if (!objective && file.parent)
                 yield this.plugin.revealFolderPath(file.parent.path, { useExistingPane: true });
             yield workspace.revealLeaf(leaf);
             this.setCompact(true);
+            return objective ? "objective" : "note";
         });
     }
     setCompact(compact) {

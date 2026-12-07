@@ -1,3 +1,4 @@
+import { OBJECTIVE_CARD_VIEW, objectiveCardFor, type OpenedVaultResult } from './objective-card';
 import { FileView, Modal, Platform, TFile, WorkspaceMobileDrawer, setIcon, type App } from 'obsidian';
 import type FileTreeAlternativePlugin from '../main';
 import { VaultLiveSession, type LiveState } from './session';
@@ -375,7 +376,7 @@ export class VaultVoiceModal extends Modal {
     header.createEl('h2', { cls: 'fjgduo-vault-live-split-title', text: 'Talk to your vault' });
     const actions = header.createDiv({ cls: 'fjgduo-vault-live-split-actions' });
     const note = actions.createEl('button', {
-      text: this.app.workspace.getActiveFile() ? 'Show Note' : 'Hide Chat',
+      text: this.app.workspace.activeLeaf?.getViewState().type === OBJECTIVE_CARD_VIEW ? 'Show Objective' : this.app.workspace.getActiveFile() ? 'Show Note' : 'Hide Chat',
       cls: 'fjgduo-vault-live-note-only', attr: { type: 'button', 'data-ignore-swipe': '' }
     });
     note.addEventListener('click', () => this.showNoteOnly());
@@ -505,23 +506,31 @@ export class VaultVoiceModal extends Modal {
     const button = this.sources.createEl('button', { text: path.split('/').pop() || path, attr: { title: path, 'aria-label': `Open source ${path}` } });
     button.addEventListener('click', () => void this.showNote(path).then(() => this.session?.selectedNote(path)).catch(() => this.status.setText('The source note could not be opened.')));
   }
-  private async showNote(path: string): Promise<void> {
+  private async showNote(path: string): Promise<OpenedVaultResult> {
     const canPresent = () => !this.closed && this.presentation !== 'closing';
     if (!canPresent()) throw new Error('Conversation closed.');
     const file = this.file(path);
+    const objective = objectiveCardFor(this.app, file);
     const workspace = this.app.workspace;
     if (Platform.isMobile) {
       // Prefer the active exact document, then an existing exact root tab.
       // Never replace an unrelated, pinned, linked or sidebar tab.
       const opensFile = (leaf: typeof workspace.activeLeaf): boolean => {
         if (!leaf || leaf.getRoot() !== workspace.rootSplit) return false;
+        if (objective) {
+          const state = leaf.getViewState();
+          return state.type === OBJECTIVE_CARD_VIEW && state.state?.objectiveId === objective.id;
+        }
         if (leaf.view instanceof FileView) return leaf.view.file?.path === path;
         return leaf.isDeferred && leaf.getViewState().state?.file === path;
       };
       let existing = opensFile(workspace.activeLeaf) ? workspace.activeLeaf : null;
       if (!existing) workspace.iterateRootLeaves(leaf => { if (!existing && opensFile(leaf)) existing = leaf; });
       const leaf = existing || workspace.getLeaf('tab');
-      if (!existing) await leaf.openFile(file, { active: false });
+      if (!existing) {
+        if (objective) await objective.open(leaf);
+        else await leaf.openFile(file, { active: false });
+      }
       if (!canPresent()) throw new Error('Conversation closed.');
       await workspace.revealLeaf(leaf);
       if (!canPresent()) throw new Error('Conversation closed.');
@@ -529,20 +538,24 @@ export class VaultVoiceModal extends Modal {
       // Do not reveal the folder on this route: that opens the drawer in front of the note.
       this.collapseNativeDrawers();
       this.voiceSelection.note = path;
-      this.splitPanel?.querySelector<HTMLButtonElement>('.fjgduo-vault-live-note-only')?.setText('Show Note');
+      this.splitPanel?.querySelector<HTMLButtonElement>('.fjgduo-vault-live-note-only')?.setText(objective ? 'Show Objective' : 'Show Note');
       this.closeMobileResults();
       if (this.presentation === 'shown') this.minimizeMobile(this.isWideWorkspace());
       else if (this.presentation === 'minimized' && !this.manualNoteOnly && this.isWideWorkspace()) this.mountSplit();
       else if (this.presentation === 'minimizing' && !this.manualNoteOnly && this.isWideWorkspace()) this.pendingSplit = true;
-      return;
+      return objective ? 'objective' : 'note';
     }
-    const existing = workspace.getLeavesOfType('markdown').find((leaf) => leaf.getViewState().state?.file === path);
+    const existing = objective
+      ? workspace.getLeavesOfType(OBJECTIVE_CARD_VIEW).find(leaf => leaf.getViewState().state?.objectiveId === objective.id)
+      : workspace.getLeavesOfType('markdown').find(leaf => leaf.getViewState().state?.file === path);
     const leaf = existing || workspace.getLeaf('tab');
-    await leaf.openFile(file);
+    if (objective) await objective.open(leaf);
+    else await leaf.openFile(file);
     this.voiceSelection.note = path;
-    if (file.parent) await this.plugin.revealFolderPath(file.parent.path, { useExistingPane: true });
+    if (!objective && file.parent) await this.plugin.revealFolderPath(file.parent.path, { useExistingPane: true });
     await workspace.revealLeaf(leaf);
     this.setCompact(true);
+    return objective ? "objective" : "note";
   }
   private setCompact(compact: boolean): void {
     this.modalEl.classList.toggle('is-compact', compact);
