@@ -7078,6 +7078,53 @@ class FileTreeAlternativePluginSettingsTab extends obsidian.PluginSettingTab {
     }
 }
 
+/**
+ * Playback only: the transcript and AI session keep running and this never
+ * enables the microphone. All Talk to Vault providers share the device setting.
+ */
+const KEY = "fjg-talk-to-vault:speak-replies";
+const EVENT = "fjg-talk-to-vault:speak-replies-changed";
+function mountSpokenReplies(button, audio, nativeControls, onSilent = () => { }) {
+    var _a;
+    const win = (_a = audio.ownerDocument) === null || _a === void 0 ? void 0 : _a.defaultView;
+    let enabled = true;
+    try {
+        enabled = (win === null || win === void 0 ? void 0 : win.localStorage.getItem(KEY)) !== "off";
+    }
+    catch ( /* Storage may be disabled. */_b) { /* Storage may be disabled. */ }
+    const paint = (next) => {
+        enabled = next;
+        audio.muted = !next;
+        audio.defaultMuted = !next;
+        audio.hidden = !next;
+        audio.controls = next && nativeControls;
+        button.setText(next ? "Speak replies: On" : "Speak replies: Off");
+        button.setAttribute("aria-pressed", String(next));
+        if (!next)
+            onSilent();
+    };
+    const update = (event) => {
+        const next = event.detail;
+        if (typeof next === "boolean")
+            paint(next);
+    };
+    win === null || win === void 0 ? void 0 : win.addEventListener(EVENT, update);
+    paint(enabled);
+    button.addEventListener("click", () => {
+        const next = !enabled;
+        paint(next);
+        try {
+            win === null || win === void 0 ? void 0 : win.localStorage.setItem(KEY, next ? "on" : "off");
+        }
+        catch ( /* Retain the choice for this chat. */_a) { /* Retain the choice for this chat. */ }
+        if (win && typeof CustomEvent !== "undefined")
+            win.dispatchEvent(new CustomEvent(EVENT, { detail: next }));
+        if (next && audio.srcObject)
+            void audio.play().catch(() => { });
+    });
+    return () => win === null || win === void 0 ? void 0 : win.removeEventListener(EVENT, update);
+}
+
 const OBJECTIVE_CARD_VIEW = 'fjg-task-manager-objective-card';
 function objectiveCardFor(app, file) {
     var _a, _b;
@@ -7090,7 +7137,7 @@ function objectiveCardFor(app, file) {
     const id = manager.resolveVoiceObjective(file);
     if (!id)
         return;
-    return { id, open: (leaf) => manager.showVoiceObjective(leaf, id, file) };
+    return { id, viewType: OBJECTIVE_CARD_VIEW, open: (leaf) => manager.showVoiceObjective(leaf, id, file) };
 }
 
 /** Tracks completed function items, not empty lifecycle snapshots. Serializes writes and deduplicates call IDs. */
@@ -7574,6 +7621,8 @@ class VaultLiveSession {
                         return;
                     this.audio.srcObject = new MediaStream([event.track]);
                     void this.audio.play().catch(() => {
+                        if (this.audio.muted)
+                            return;
                         this.playbackBlocked = true;
                         if (this.active)
                             this.callbacks.state("connected", this.textOnly ? "Ready — type your message. Microphone off. Press play below to hear replies." : "Ready — start speaking. Press play below to hear replies.");
@@ -8000,7 +8049,7 @@ class VaultSearchResultsContent {
             list.scrollTop = previousScroll;
     }
 }
-class VaultSearchResultsModal extends obsidian.Modal {
+let VaultSearchResultsModal$1 = class VaultSearchResultsModal extends obsidian.Modal {
     constructor(app, result, request, choose, more, release) {
         super(app);
         this.result = result;
@@ -8016,7 +8065,7 @@ class VaultSearchResultsModal extends obsidian.Modal {
     }
     onClose() { this.release(); }
     update(result, request) { var _a; (_a = this.results) === null || _a === void 0 ? void 0 : _a.update(result, request); }
-}
+};
 
 const VOICE_SPLIT_MIN_WIDTH = 720;
 const VOICE_SPLIT_EXIT_WIDTH = 680;
@@ -8172,7 +8221,7 @@ class VaultVoiceModal extends obsidian.Modal {
             this.mobileResultsBody = this.mobileResultsArea.createDiv({ cls: 'fjgduo-vault-live-results-body' });
         }
         root.createEl('p', { cls: 'fjgduo-vault-live-intro', text: 'Ask about your notes, capture a thought, or say what to update. Clear edits save immediately.' });
-        root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Starting voice or sending text shares your messages, the vault name, selected paths and relevant note excerpts with OpenAI. Voice also sends microphone audio; starting with text keeps the microphone off. Spoken replies are on. API charges may apply. ' + (((_a = this.plugin.settings.liveApiKey) === null || _a === void 0 ? void 0 : _a.trim()) ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
+        root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Starting voice or sending text shares your messages, the vault name, selected paths and relevant note excerpts with OpenAI. Voice also sends microphone audio; starting with text keeps the microphone off. API charges may apply. ' + (((_a = this.plugin.settings.liveApiKey) === null || _a === void 0 ? void 0 : _a.trim()) ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
         this.status = (obsidian.Platform.isMobile ? chat : root).createEl('p', { cls: 'fjgduo-vault-live-status', text: 'Microphone off — review the details before starting', attr: { role: 'status', 'aria-live': 'polite' } });
         this.inputStatus = root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Microphone off.', attr: { role: 'status', 'aria-live': 'polite', 'aria-label': 'Microphone input' } });
         this.coverage = root.createEl('p', { cls: 'fjgduo-vault-live-coverage', attr: { role: 'status' } });
@@ -8202,7 +8251,7 @@ class VaultVoiceModal extends obsidian.Modal {
         const label = this.composer.createEl('label', { text: 'Message to your vault assistant' });
         this.textInput = label.createEl('textarea', { placeholder: 'Type the same request you would say…', attr: { 'aria-label': 'Message to your vault assistant', rows: '3', maxlength: '8000', enterkeyhint: 'send', 'data-ignore-swipe': '' } });
         this.sendButton = this.composer.createEl('button', { text: 'Send message', cls: 'mod-cta', attr: { type: 'submit', 'data-ignore-swipe': '' } });
-        this.composer.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Same conversation, AI tools and spoken replies as voice. Enter sends; Shift+Enter adds a line. Clear requested edits save immediately.' });
+        this.composer.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Same conversation and AI tools as voice. Use Speak replies for silent chat. Enter sends; Shift+Enter adds a line. Clear requested edits save immediately.' });
         this.composer.addEventListener('submit', event => { event.preventDefault(); void this.sendText(); });
         // A physical touch uses the click's activation directly instead of relying on native form submission.
         this.sendButton.addEventListener('click', event => { event.preventDefault(); void this.sendText(); });
@@ -8213,6 +8262,7 @@ class VaultVoiceModal extends obsidian.Modal {
             }
         });
         this.audio = root.createEl('audio', { attr: { controls: '', autoplay: '', playsinline: '', 'aria-label': 'Assistant voice playback' } });
+        this.stopSpokenReplies = mountSpokenReplies(controls.createEl('button', { text: 'Speak replies', type: 'button' }), this.audio, true);
         this.audioAnchor = root.ownerDocument.createComment('voice playback position');
         this.audio.before(this.audioAnchor);
         this.transcript = root.createDiv({ cls: 'fjgduo-vault-live-transcript', attr: { role: 'log', 'aria-label': 'Conversation', 'aria-live': 'polite' } });
@@ -8324,7 +8374,7 @@ class VaultVoiceModal extends obsidian.Modal {
                     this.paintRestoreButton();
                     return;
                 }
-                this.resultsModal = new VaultSearchResultsModal(this.app, result, request, choose, more, () => { this.resultsModal = undefined; });
+                this.resultsModal = new VaultSearchResultsModal$1(this.app, result, request, choose, more, () => { this.resultsModal = undefined; });
                 this.resultsModal.open();
             });
             session = new VaultLiveSession(this.audio, {
@@ -8408,19 +8458,20 @@ class VaultVoiceModal extends obsidian.Modal {
         this.close();
     }
     finish() {
-        var _a, _b, _c, _d, _e;
+        var _a, _b, _c, _d, _e, _f;
         if (this.closed)
             return;
         this.closed = true;
-        (_a = this.stopViewport) === null || _a === void 0 ? void 0 : _a.call(this);
+        (_a = this.stopSpokenReplies) === null || _a === void 0 ? void 0 : _a.call(this);
+        (_b = this.stopViewport) === null || _b === void 0 ? void 0 : _b.call(this);
         this.stopViewport = undefined;
-        (_b = this.stopWorkspaceViewport) === null || _b === void 0 ? void 0 : _b.call(this);
+        (_c = this.stopWorkspaceViewport) === null || _c === void 0 ? void 0 : _c.call(this);
         this.stopWorkspaceViewport = undefined;
         this.clearSplit();
         this.removeRestoreButton();
-        (_c = this.audioDock) === null || _c === void 0 ? void 0 : _c.remove();
-        (_d = this.resultsModal) === null || _d === void 0 ? void 0 : _d.close();
-        (_e = this.session) === null || _e === void 0 ? void 0 : _e.end();
+        (_d = this.audioDock) === null || _d === void 0 ? void 0 : _d.remove();
+        (_e = this.resultsModal) === null || _e === void 0 ? void 0 : _e.close();
+        (_f = this.session) === null || _f === void 0 ? void 0 : _f.end();
         this.release();
     }
     restoreChat() {
@@ -8810,6 +8861,615 @@ class VaultVoiceModal extends obsidian.Modal {
     }
 }
 
+const VAULT_VOICE_VIEW_TYPE = 'fjg-file-focus-duo-vault-voice';
+class SupersededVoiceNavigation extends Error {
+    constructor() { super('A newer choice replaced this request.'); }
+}
+class UnsupportedVoiceNote extends Error {
+    constructor() { super('There is no Obsidian view for this file type in the note pane.'); }
+}
+/** Never let openFile fall through to the OS's default app. Older desktop
+ * versions without exposed registry access are safely limited to Markdown. */
+function hasDesktopVoiceFileView(app, file) {
+    const registry = app.viewRegistry;
+    return typeof (registry === null || registry === void 0 ? void 0 : registry.getTypeByExtension) === 'function'
+        ? !!registry.getTypeByExtension(file.extension)
+        : file.extension === 'md';
+}
+/** Command and sidebar launches both split the main workspace, not the sidebar. */
+function desktopVoiceAnchor(workspace, chat) {
+    const isNoteLane = (leaf) => !!leaf && leaf !== chat && leaf.getRoot() === workspace.rootSplit &&
+        (!chat || !chat.parent || leaf.parent !== chat.parent) &&
+        leaf.getViewState().type !== VAULT_VOICE_VIEW_TYPE;
+    if (isNoteLane(workspace.activeLeaf))
+        return workspace.activeLeaf;
+    const recent = workspace.getMostRecentLeaf(workspace.rootSplit);
+    if (isNoteLane(recent))
+        return recent;
+    let fallback = null;
+    workspace.iterateRootLeaves(leaf => { if (!fallback && isNoteLane(leaf))
+        fallback = leaf; });
+    return fallback;
+}
+/** One native result tab in the original note group. Never replace an existing user tab. */
+class DesktopVoiceNotePane {
+    constructor(workspace, chat, anchor) {
+        this.createdTarget = false;
+        this.requested = 0;
+        this.closed = false;
+        this.queue = Promise.resolve();
+        this.workspace = workspace;
+        this.chat = chat;
+        this.anchor = anchor;
+        this.rightGroup = anchor.parent;
+    }
+    open(file, isCurrent = (_path) => true, resolveObjective = () => undefined) {
+        const request = ++this.requested, path = file.path;
+        const verifyFile = () => {
+            if (file.path !== path || !isCurrent(path))
+                throw new Error('The result moved. Search again before opening it.');
+        };
+        const run = this.queue.then(() => __awaiter(this, void 0, void 0, function* () {
+            this.check(request);
+            verifyFile();
+            const objective = resolveObjective();
+            const matches = (leaf) => {
+                var _a, _b;
+                const state = leaf.getViewState();
+                return objective
+                    ? state.type === objective.viewType && ((_a = state.state) === null || _a === void 0 ? void 0 : _a.objectiveId) === objective.id
+                    : ((_b = state.state) === null || _b === void 0 ? void 0 : _b.file) === path;
+            };
+            const leaf = this.resultLeaf();
+            if (objective)
+                yield objective.open(leaf);
+            else
+                yield leaf.openFile(file, { active: false });
+            // Record even a superseded native open, so the latest queued choice
+            // can reuse the same leaf rather than leaving intermediate tabs.
+            if (this.target === leaf && matches(leaf))
+                this.targetResult = matches;
+            this.check(request);
+            verifyFile();
+            this.requireResult(leaf, matches);
+            yield this.workspace.revealLeaf(leaf);
+            this.check(request);
+            verifyFile();
+            this.requireResult(leaf, matches);
+            return objective ? "objective" : "note";
+        }));
+        this.queue = run.then(() => { }, () => { });
+        return run;
+    }
+    close() {
+        this.closed = true;
+        ++this.requested;
+        // A successfully opened note is an ordinary native tab. Remove only an empty
+        // tab we created ourselves; never touch the original note or its tab group.
+        const target = this.target, state = target === null || target === void 0 ? void 0 : target.getViewState();
+        if (target && this.createdTarget && !this.targetResult && (state === null || state === void 0 ? void 0 : state.type) === 'empty' && !state.pinned &&
+            (!this.rightGroup || target.parent === this.rightGroup) && this.isNoteLeaf(target))
+            target.detach();
+        this.target = undefined;
+        this.targetResult = undefined;
+        this.createdTarget = false;
+    }
+    check(request) {
+        if (this.closed || this.requested !== request)
+            throw new SupersededVoiceNavigation();
+    }
+    isNoteLeaf(leaf) {
+        // Iterate to reject a detached leaf even if an older Obsidian build still
+        // returns its previous parent/root from getRoot().
+        let attached = false;
+        this.workspace.iterateRootLeaves(candidate => { if (candidate === leaf)
+            attached = true; });
+        return attached && leaf !== this.chat && leaf.getRoot() === this.workspace.rootSplit &&
+            (!this.chat.parent || leaf.parent !== this.chat.parent);
+    }
+    requireResult(leaf, matches) {
+        if (!this.isNoteLeaf(leaf) || (this.rightGroup && leaf.parent !== this.rightGroup) || !matches(leaf)) {
+            throw new Error('Obsidian could not display that result in the note pane.');
+        }
+    }
+    resultLeaf() {
+        if (this.target && this.isNoteLeaf(this.target) && (!this.rightGroup || this.target.parent === this.rightGroup)) {
+            const state = this.target.getViewState();
+            if (this.targetResult ? this.targetResult(this.target) && !state.pinned : state.type === 'empty' && !state.pinned) {
+                return this.target;
+            }
+            // If the user repurposed/pinned the result tab, leave it alone.
+        }
+        const prior = new Set();
+        let inPreviousGroup;
+        this.workspace.iterateAllLeaves(leaf => {
+            prior.add(leaf);
+            if (!inPreviousGroup && this.rightGroup && leaf.parent === this.rightGroup &&
+                leaf !== this.chat && leaf.getRoot() === this.workspace.rootSplit)
+                inPreviousGroup = leaf;
+        });
+        const anchor = this.isNoteLeaf(this.anchor) && (!this.rightGroup || this.anchor.parent === this.rightGroup)
+            ? this.anchor : inPreviousGroup !== null && inPreviousGroup !== void 0 ? inPreviousGroup : desktopVoiceAnchor(this.workspace, this.chat);
+        // Prefer an existing right-side note group. If the user closed it entirely,
+        // recreate it with a single native split to the right of the chat.
+        if (anchor)
+            this.workspace.setActiveLeaf(anchor, { focus: false });
+        const leaf = anchor ? this.workspace.getLeaf('tab') : this.workspace.createLeafBySplit(this.chat, 'vertical', false);
+        const created = !prior.has(leaf);
+        if (!this.isNoteLeaf(leaf) || ((anchor === null || anchor === void 0 ? void 0 : anchor.parent) && leaf.parent !== anchor.parent) ||
+            (!created && leaf.getViewState().type !== 'empty') || leaf.getViewState().pinned) {
+            if (created)
+                leaf.detach();
+            throw new Error('Obsidian could not make a result tab in the note pane.');
+        }
+        this.target = leaf;
+        this.targetResult = undefined;
+        this.createdTarget = created;
+        this.rightGroup = leaf.parent;
+        return leaf;
+    }
+}
+
+/** Local results are rendered as text using the same list in both presentations. */
+class VaultSearchResultsList {
+    constructor(root, result, request, choose, more, inline) {
+        this.root = root;
+        this.result = result;
+        this.request = request;
+        this.choose = choose;
+        this.more = more;
+        this.inline = inline;
+        this.entries = new Map();
+        this.opening = false;
+        this.requestID = 0;
+        this.activePath = '';
+        this.statusText = '';
+        this.update(result, request);
+    }
+    update(result, request) {
+        if (request.query !== this.request.query || request.folder !== this.request.folder || request.mode !== this.request.mode || request.offset === 0)
+            this.entries.clear();
+        this.request = request;
+        this.result = result;
+        result.matches.forEach((entry) => this.entries.set(entry.path, entry));
+        this.render();
+    }
+    selectionStatus(text) {
+        var _a;
+        this.statusText = text;
+        (_a = this.status) === null || _a === void 0 ? void 0 : _a.setText(text);
+    }
+    render() {
+        this.root.empty();
+        if (this.inline)
+            this.root.createEl('h3', { text: 'Search results' });
+        this.root.createEl('p', { text: this.request.query ? `Matches for “${this.request.query}”` : 'Notes and files in your vault' });
+        this.root.createEl('p', { cls: 'fjg-vault-live-caption', text: `${this.entries.size} of ${this.result.total_matches} matches shown. ${this.result.coverage}` });
+        if (this.inline)
+            this.status = this.root.createEl('p', { cls: 'fjg-vault-search-selection', text: this.statusText, attr: { role: 'status', 'aria-live': 'polite' } });
+        const list = this.root.createEl('ul', { cls: 'fjg-vault-search-list' });
+        for (const entry of this.entries.values()) {
+            const item = list.createEl('li');
+            const title = entry.path.split('/').pop() || entry.path;
+            const link = item.createEl('a', { text: title, href: '#', cls: 'internal-link', attr: { 'data-href': entry.path, 'aria-label': `Open ${entry.path}` } });
+            if (entry.path === this.activePath)
+                link.setAttribute('aria-current', 'true');
+            link.addEventListener('click', (event) => __awaiter(this, void 0, void 0, function* () {
+                var _a, _b;
+                event.preventDefault();
+                event.stopPropagation();
+                if (!this.inline && this.opening)
+                    return;
+                this.opening = true;
+                const id = ++this.requestID;
+                if (this.inline)
+                    this.selectionStatus(`Opening ${title}…`);
+                try {
+                    const opened = yield this.choose(entry.path);
+                    if (id !== this.requestID)
+                        return;
+                    this.activePath = entry.path;
+                    if (this.inline) {
+                        (_a = this.root.querySelector('[aria-current]')) === null || _a === void 0 ? void 0 : _a.removeAttribute('aria-current');
+                        (_b = Array.from(this.root.querySelectorAll('a[data-href]'))
+                            .find(candidate => candidate.getAttribute('data-href') === entry.path)) === null || _b === void 0 ? void 0 : _b.setAttribute('aria-current', 'true');
+                        this.selectionStatus(opened === 'objective' ? 'Opened the objective card.' : `Opened ${title} in the note pane.`);
+                    }
+                }
+                catch (error) {
+                    if (id !== this.requestID || error instanceof SupersededVoiceNavigation)
+                        return;
+                    const message = error instanceof UnsupportedVoiceNote ? error.message : 'That result could not be opened. Search again if the note moved.';
+                    if (this.inline)
+                        this.selectionStatus(message);
+                    else
+                        new obsidian.Notice(message);
+                }
+                finally {
+                    if (id === this.requestID)
+                        this.opening = false;
+                }
+            }));
+            item.createEl('div', { text: entry.path, cls: 'fjg-vault-search-path' });
+            if (entry.excerpt)
+                item.createEl('p', { text: entry.excerpt, cls: 'fjg-vault-search-excerpt' });
+        }
+        if (!this.entries.size)
+            this.root.createEl('p', { text: 'No matches on this page.' });
+        if (this.result.next_offset !== null) {
+            const nextOffset = this.result.next_offset;
+            const button = this.root.createEl('button', { text: 'Show more matches' });
+            button.addEventListener('click', () => __awaiter(this, void 0, void 0, function* () {
+                button.disabled = true;
+                try {
+                    yield this.more(Object.assign(Object.assign({}, this.request), { offset: nextOffset }));
+                }
+                catch (_c) {
+                    button.disabled = false;
+                    const message = 'Could not fetch more results. The voice session may have ended.';
+                    if (this.inline)
+                        this.selectionStatus(message);
+                    else
+                        new obsidian.Notice(message);
+                }
+            }));
+        }
+    }
+}
+class VaultSearchResultsModal extends obsidian.Modal {
+    constructor(app, result, request, choose, more, release) {
+        super(app);
+        this.result = result;
+        this.request = request;
+        this.choose = choose;
+        this.more = more;
+        this.release = release;
+    }
+    onOpen() {
+        this.modalEl.addClass('fjg-vault-search-modal');
+        this.titleEl.setText('Choose a search result');
+        this.list = new VaultSearchResultsList(this.contentEl, this.result, this.request, (path) => __awaiter(this, void 0, void 0, function* () {
+            const opened = yield this.choose(path);
+            this.close();
+            return opened;
+        }), this.more, false);
+    }
+    onClose() { this.release(); }
+    update(result, request) {
+        var _a;
+        this.result = result;
+        this.request = request;
+        (_a = this.list) === null || _a === void 0 ? void 0 : _a.update(result, request);
+    }
+}
+
+class VaultVoicePanel {
+    constructor(app, plugin, voiceSelection, openNote, collapse) {
+        this.app = app;
+        this.plugin = plugin;
+        this.voiceSelection = voiceSelection;
+        this.openNote = openNote;
+        this.collapse = collapse;
+        this.closed = false;
+        this.muted = false;
+        this.pendingText = '';
+        this.backendBusy = false;
+        this.sourcePaths = new Set();
+        this.lastSpeaker = '';
+    }
+    mount(root) {
+        var _a;
+        root.createEl('p', { cls: 'fjg-vault-live-intro', text: 'Ask about your notes, capture a thought, or say what to update. Clear edits save immediately.' });
+        root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Starting voice or sending text shares your messages and relevant note excerpts with OpenAI. Typing keeps the microphone off unless you turn it on. API charges may apply. ' + (((_a = this.plugin.settings.liveApiKey) === null || _a === void 0 ? void 0 : _a.trim()) ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
+        this.status = root.createEl('p', { cls: 'fjg-vault-live-status', text: 'Microphone off — press Start conversation', attr: { role: 'status', 'aria-live': 'polite' } });
+        this.coverage = root.createEl('p', { cls: 'fjg-vault-live-coverage', attr: { role: 'status' } });
+        const controls = root.createDiv({ cls: 'fjg-vault-live-controls' });
+        this.startButton = controls.createEl('button', { text: 'Start conversation', cls: 'mod-cta' });
+        this.startButton.addEventListener('click', () => void this.start());
+        this.muteButton = controls.createEl('button', { text: 'Mute microphone', attr: { 'aria-pressed': 'false' } });
+        this.muteButton.disabled = true;
+        this.muteButton.addEventListener('click', () => {
+            var _a, _b;
+            if ((_a = this.session) === null || _a === void 0 ? void 0 : _a.isTextOnly) {
+                void this.session.enableMicrophone();
+                return;
+            }
+            this.muted = !this.muted;
+            (_b = this.session) === null || _b === void 0 ? void 0 : _b.mute(this.muted);
+            this.muteButton.setText(this.muted ? 'Unmute microphone' : 'Mute microphone');
+            this.muteButton.setAttribute('aria-pressed', String(this.muted));
+            this.status.setText(this.muted ? 'Microphone muted' : 'Ready — start speaking');
+        });
+        this.endButton = controls.createEl('button', { text: 'End conversation' });
+        this.endButton.disabled = true;
+        this.endButton.addEventListener('click', () => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.end(); });
+        if (this.collapse) {
+            this.expandButton = controls.createEl('button', { text: 'Expand conversation', cls: 'fjg-vault-live-expand' });
+            this.expandButton.addEventListener('click', () => { var _a; return (_a = this.collapse) === null || _a === void 0 ? void 0 : _a.call(this, false); });
+        }
+        this.audio = root.createEl('audio', { attr: { controls: '', autoplay: '', playsinline: '', 'aria-label': 'Assistant voice playback' } });
+        this.stopSpokenReplies = mountSpokenReplies(controls.createEl('button', { text: 'Speak replies', type: 'button' }), this.audio, true);
+        const type = controls.createEl('button', { text: 'Type a message', type: 'button', attr: { 'aria-expanded': 'false' } });
+        const composer = root.createEl('form', { cls: 'fjg-vault-live-composer' });
+        composer.hidden = true;
+        const label = composer.createEl('label', { text: 'Message to your vault assistant' });
+        this.textInput = label.createEl('textarea', { placeholder: 'Type your question or request…', attr: { 'aria-label': 'Message to your vault assistant', rows: '2', maxlength: '8000', enterkeyhint: 'send', autocapitalize: 'none' } });
+        this.sendButton = composer.createEl('button', { text: 'Send message', type: 'submit', cls: 'mod-cta' });
+        type.addEventListener('click', () => {
+            composer.hidden = !composer.hidden;
+            type.setAttribute('aria-expanded', String(!composer.hidden));
+            if (composer.hidden)
+                this.textInput.blur();
+            else
+                this.textInput.focus();
+        });
+        const submit = (event) => { event.preventDefault(); void this.submitText(); };
+        composer.addEventListener('submit', submit);
+        this.sendButton.addEventListener('click', submit);
+        this.textInput.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.isComposing)
+                submit(event);
+        });
+        this.transcript = root.createDiv({ cls: 'fjg-vault-live-transcript', attr: { role: 'log', 'aria-label': 'Conversation', 'aria-live': 'polite' } });
+        this.transcript.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Try: “Find my notes about summer planning” or “Add this thought to my meeting note.”' });
+        if (!this.collapse)
+            this.resultsHost = root.createDiv({ cls: 'fjg-vault-live-inline-results' });
+        this.sources = root.createDiv({ cls: 'fjg-vault-live-sources', attr: { 'aria-label': 'Source notes' } });
+        this.saved = root.createDiv({ cls: 'fjg-vault-live-saved', attr: { role: 'log', 'aria-label': 'Saved changes', 'aria-live': 'polite' } });
+    }
+    file(path) {
+        const file = this.app.vault.getAbstractFileByPath(path);
+        if (!(file instanceof obsidian.TFile))
+            throw new Error('The note no longer exists.');
+        return file;
+    }
+    submitText() {
+        var _a;
+        return __awaiter(this, void 0, void 0, function* () {
+            if (this.closed || this.sendButton.disabled)
+                return;
+            const text = this.textInput.value.trim();
+            if (!text) {
+                this.status.setText('Type a message first.');
+                this.textInput.focus();
+                return;
+            }
+            if ((_a = this.session) === null || _a === void 0 ? void 0 : _a.active)
+                this.sendText(text);
+            else {
+                this.pendingText = text;
+                yield this.start(true);
+            }
+        });
+    }
+    sendText(text) {
+        try {
+            this.lastText = undefined;
+            this.session.sendText(text);
+            if (this.textInput.value.trim() === text)
+                this.textInput.value = '';
+        }
+        catch (error) {
+            this.status.setText(error instanceof Error ? error.message : 'Could not send the message.');
+        }
+    }
+    refreshSend() {
+        const state = this.status.dataset.state;
+        this.sendButton.disabled = state === 'connecting' || state === 'ending' || this.backendBusy;
+    }
+    start(textOnly = false) {
+        var _a, _b, _c;
+        return __awaiter(this, void 0, void 0, function* () {
+            if (this.closed || this.startButton.disabled)
+                return;
+            this.startButton.disabled = true;
+            (_a = this.session) === null || _a === void 0 ? void 0 : _a.dispose();
+            this.muted = false;
+            this.backendBusy = false;
+            this.inlineResults = undefined;
+            (_b = this.resultsHost) === null || _b === void 0 ? void 0 : _b.empty();
+            this.muteButton.setText('Mute microphone');
+            this.muteButton.setAttribute('aria-pressed', 'false');
+            this.lastSpeaker = '';
+            this.lastText = undefined;
+            const port = {
+                files: () => this.app.vault.getFiles().map((file) => ({ path: file.path, size: file.stat.size })),
+                read: (path) => this.app.vault.read(this.file(path)),
+                process: (path, change) => __awaiter(this, void 0, void 0, function* () {
+                    if (typeof this.app.vault.process !== 'function')
+                        throw new Error('Update Obsidian to use atomic note edits.');
+                    yield this.app.vault.process(this.file(path), change);
+                }),
+                create: (path, content) => __awaiter(this, void 0, void 0, function* () { yield this.app.vault.create(path, content); }),
+                exists: (path) => !!this.app.vault.getAbstractFileByPath(path),
+                open: (path) => this.showNote(path)
+            };
+            let session;
+            const tools = new VaultLiveTools(port, () => !this.closed && session.active, (path, message) => {
+                if (!this.closed)
+                    this.saved.createEl('p', { text: `${message}: ${path}` });
+            }, (path) => this.addSource(path), (result, request) => {
+                if (this.closed)
+                    return;
+                this.coverage.setText(result.coverage);
+                this.showResults(result, request, session, tools);
+            });
+            session = new VaultLiveSession(this.audio, {
+                state: (state, message) => this.setState(state, message),
+                busy: busy => { this.backendBusy = busy; if (!this.closed)
+                    this.refreshSend(); },
+                transcript: (speaker, delta) => this.addTranscript(speaker, delta),
+                execute: (name, args) => tools.execute(name, args)
+            });
+            this.session = session;
+            this.setState('connecting', textOnly ? 'Connecting for typed messages… Microphone off.' : 'Connecting… Please wait before speaking.');
+            if (textOnly)
+                session.prepareTextInput();
+            try {
+                const key = yield this.plugin.resolveVoiceApiKey();
+                if (this.closed || this.session !== session)
+                    return;
+                const context = JSON.stringify({ vault: this.app.vault.getName(), local_date: new Date().toLocaleDateString('en-CA'),
+                    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, selected_folder: this.voiceSelection.folder,
+                    selected_note: this.voiceSelection.note || ((_c = this.app.workspace.getActiveFile()) === null || _c === void 0 ? void 0 : _c.path) || '', search_scope: 'Entire vault unless the user requests a folder' });
+                yield session.start(key, this.plugin.settings.liveBackendModel, context, textOnly);
+            }
+            catch (_d) {
+                session.dispose();
+                this.setState('error', 'Could not load the saved OpenAI key. Check File Focus Duo voice settings.');
+            }
+        });
+    }
+    showResults(result, request, session, tools) {
+        if (this.closed || this.session !== session)
+            return;
+        const choose = (path) => __awaiter(this, void 0, void 0, function* () {
+            const opened = yield this.showNote(path);
+            if (!this.closed && this.session === session) {
+                this.addSource(path);
+                session.selectedNote(path);
+            }
+            return opened;
+        });
+        const more = (next) => __awaiter(this, void 0, void 0, function* () { yield tools.execute('search_vault', JSON.stringify(next)); });
+        if (this.resultsHost) {
+            if (this.inlineResults)
+                this.inlineResults.update(result, request);
+            else
+                this.inlineResults = new VaultSearchResultsList(this.resultsHost, result, request, choose, more, true);
+            return;
+        }
+        if (this.resultsModal) {
+            this.resultsModal.update(result, request);
+            return;
+        }
+        if (result.matches.length < 2)
+            return;
+        this.resultsModal = new VaultSearchResultsModal(this.app, result, request, choose, more, () => { this.resultsModal = undefined; });
+        this.resultsModal.open();
+    }
+    close(dispose = false) {
+        var _a, _b, _c, _d;
+        if (this.closed)
+            return;
+        this.closed = true;
+        (_a = this.stopSpokenReplies) === null || _a === void 0 ? void 0 : _a.call(this);
+        (_b = this.resultsModal) === null || _b === void 0 ? void 0 : _b.close();
+        (_c = this.session) === null || _c === void 0 ? void 0 : _c.end();
+        if (dispose)
+            (_d = this.session) === null || _d === void 0 ? void 0 : _d.dispose();
+    }
+    setState(state, message) {
+        var _a;
+        if (this.closed)
+            return;
+        this.status.setText(message);
+        this.status.dataset.state = state;
+        this.startButton.setText(state === "connecting" ? "Connecting…" : state === "connected" ? "Conversation active" : "Start conversation");
+        this.status.setAttribute("aria-busy", String(state === "connecting"));
+        this.startButton.disabled = ['connecting', 'connected', 'ending'].includes(state);
+        this.muteButton.disabled = state !== 'connected';
+        this.endButton.disabled = !['connecting', 'connected'].includes(state);
+        this.muteButton.setText(((_a = this.session) === null || _a === void 0 ? void 0 : _a.isTextOnly) ? 'Turn on microphone' : this.muted ? 'Unmute microphone' : 'Mute microphone');
+        if (state === 'connected' && this.pendingText) {
+            const text = this.pendingText;
+            this.pendingText = '';
+            this.sendText(text);
+        }
+        if (state === 'error' || state === 'ended') {
+            this.pendingText = '';
+            this.backendBusy = false;
+        }
+        this.refreshSend();
+    }
+    addSource(path) {
+        if (this.closed || this.sourcePaths.has(path))
+            return;
+        this.sourcePaths.add(path);
+        const button = this.sources.createEl('button', { text: path.split('/').pop() || path, attr: { title: path, 'aria-label': `Open source ${path}` } });
+        button.addEventListener('click', () => void this.showNote(path)
+            .then(() => { var _a; if (!this.closed)
+            (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); })
+            .catch((error) => { if (!this.closed && !(error instanceof SupersededVoiceNavigation))
+            this.status.setText('The source note could not be opened.'); }));
+    }
+    showNote(path) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (this.closed)
+                throw new SupersededVoiceNavigation();
+            const opened = yield this.openNote(this.file(path));
+            if (this.closed)
+                throw new SupersededVoiceNavigation();
+            this.voiceSelection.note = path;
+            return opened;
+        });
+    }
+    addTranscript(speaker, delta) {
+        var _a;
+        if (this.closed)
+            return;
+        if (!this.lastText || speaker !== this.lastSpeaker) {
+            const line = this.transcript.createEl('p');
+            line.createEl('strong', { text: `${speaker}: ` });
+            this.lastText = line.createSpan();
+            this.lastSpeaker = speaker;
+        }
+        this.lastText.appendText(delta);
+        while (this.transcript.children.length > 80)
+            (_a = this.transcript.firstElementChild) === null || _a === void 0 ? void 0 : _a.remove();
+        this.transcript.scrollTop = this.transcript.scrollHeight;
+    }
+}
+/** Desktop is a native root ItemView, independent of the real note container. */
+class VaultVoiceView extends obsidian.ItemView {
+    constructor(leaf, plugin, release) {
+        super(leaf);
+        this.plugin = plugin;
+        this.release = release;
+    }
+    getViewType() { return VAULT_VOICE_VIEW_TYPE; }
+    getDisplayText() { return 'Talk to your vault'; }
+    getIcon() { return 'mic'; }
+    attachConversation(anchor, selection) {
+        if (this.panel)
+            return;
+        this.contentEl.empty();
+        this.contentEl.addClass('fjg-vault-live-pane');
+        const title = this.contentEl.createDiv({ cls: 'fjg-vault-live-pane-title' });
+        title.createEl('h2', { text: 'Talk to your vault' });
+        title.createEl('button', { text: 'Close chat' }).addEventListener('click', () => this.leaf.detach());
+        const notePane = this.notePane = new DesktopVoiceNotePane(this.app.workspace, this.leaf, anchor);
+        this.panel = new VaultVoicePanel(this.app, this.plugin, selection, (file) => {
+            if (!hasDesktopVoiceFileView(this.app, file))
+                return Promise.reject(new UnsupportedVoiceNote());
+            return notePane.open(file, path => this.app.vault.getAbstractFileByPath(path) === file, () => objectiveCardFor(this.app, file));
+        });
+        this.panel.mount(this.contentEl);
+    }
+    onOpen() {
+        return __awaiter(this, void 0, void 0, function* () {
+            // A restored workspace never restarts a conversation or its microphone.
+            this.contentEl.createEl('p', { text: 'Run Talk to Your Vault to start a new conversation.' });
+        });
+    }
+    onClose() {
+        return __awaiter(this, void 0, void 0, function* () {
+            this.endConversation();
+            this.release(this.leaf);
+        });
+    }
+    shutdown() { this.endConversation(true); this.leaf.detach(); }
+    endConversation(dispose = false) {
+        var _a, _b;
+        (_a = this.notePane) === null || _a === void 0 ? void 0 : _a.close();
+        this.notePane = undefined;
+        (_b = this.panel) === null || _b === void 0 ? void 0 : _b.close(dispose);
+        this.panel = undefined;
+        this.contentEl.empty();
+        this.contentEl.removeClass('fjg-vault-live-pane');
+    }
+}
+
 function foldNumber(value, fallback, min, max) {
     return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : fallback;
 }
@@ -9166,6 +9826,9 @@ const FILE_FOCUS_TRASH_ICON = 'fjg-file-focus-duo-trash';
 class FileTreeAlternativePlugin extends obsidian.Plugin {
     constructor() {
         super(...arguments);
+        this.desktopVoiceLeaf = null;
+        this.desktopVoiceOpening = false;
+        this.voiceUnloading = false;
         this.vaultVoiceModal = null;
         this.lastActiveFile = null;
         this.ribbonIconEl = undefined;
@@ -9541,6 +10204,10 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
             this.lastActiveFile = this.app.workspace.getActiveFile();
             if (obsidian.Platform.isMobile)
                 rememberMobileFolderDocument(this.app.workspace, this.app.workspace.activeLeaf);
+            this.registerView(VAULT_VOICE_VIEW_TYPE, leaf => new VaultVoiceView(leaf, this, closed => {
+                if (this.desktopVoiceLeaf === closed)
+                    this.desktopVoiceLeaf = null;
+            }));
             this.addCommand({ id: 'talk-to-vault', name: 'Talk to Your Vault', callback: () => this.openVaultVoice() });
             // Register File Tree View
             this.registerView(this.VIEW_TYPE, (leaf) => {
@@ -9687,6 +10354,14 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
     }
     onunload() {
         var _a;
+        this.voiceUnloading = true;
+        const desktopVoice = this.desktopVoiceLeaf;
+        this.desktopVoiceLeaf = null;
+        if ((desktopVoice === null || desktopVoice === void 0 ? void 0 : desktopVoice.view) instanceof VaultVoiceView)
+            desktopVoice.view.shutdown();
+        else
+            desktopVoice === null || desktopVoice === void 0 ? void 0 : desktopVoice.detach();
+        this.app.workspace.detachLeavesOfType(VAULT_VOICE_VIEW_TYPE);
         if (this.foldController)
             this.stopFoldLayout();
         (_a = this.vaultVoiceModal) === null || _a === void 0 ? void 0 : _a.shutdown();
@@ -9878,12 +10553,63 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
         });
     }
     openVaultVoice(selection = { folder: '', note: '' }) {
+        if (this.voiceUnloading)
+            return;
+        if (!obsidian.Platform.isMobile) {
+            void this.openDesktopVaultVoice(selection);
+            return;
+        }
         if (this.vaultVoiceModal) {
             this.vaultVoiceModal.restoreChat();
             return;
         }
         this.vaultVoiceModal = new VaultVoiceModal(this.app, this, selection, () => { this.vaultVoiceModal = null; });
         this.vaultVoiceModal.openResponsive();
+    }
+    openDesktopVaultVoice(selection) {
+        var _a;
+        return __awaiter(this, void 0, void 0, function* () {
+            if (this.desktopVoiceOpening)
+                return;
+            const workspace = this.app.workspace;
+            this.desktopVoiceOpening = true;
+            let created = null;
+            try {
+                if (this.desktopVoiceLeaf) {
+                    yield workspace.revealLeaf(this.desktopVoiceLeaf);
+                    return;
+                }
+                // A workspace saved with a former chat may restore a dormant tab.
+                // Never resume old audio or add a duplicate chat split.
+                workspace.detachLeavesOfType(VAULT_VOICE_VIEW_TYPE);
+                const anchor = desktopVoiceAnchor(workspace);
+                if (!anchor || anchor.getRoot() !== workspace.rootSplit)
+                    throw new Error('Main workspace unavailable.');
+                const initialNote = (_a = anchor.getViewState().state) === null || _a === void 0 ? void 0 : _a.file;
+                const leaf = created = workspace.createLeafBySplit(anchor, 'vertical', true);
+                this.desktopVoiceLeaf = leaf;
+                yield leaf.setViewState({ type: VAULT_VOICE_VIEW_TYPE, active: true });
+                if (typeof leaf.loadIfDeferred === 'function')
+                    yield leaf.loadIfDeferred();
+                if (this.voiceUnloading || this.desktopVoiceLeaf !== leaf)
+                    return;
+                if (!(leaf.view instanceof VaultVoiceView))
+                    throw new Error('Vault conversation view unavailable.');
+                leaf.view.attachConversation(anchor, Object.assign(Object.assign({}, selection), { note: selection.note || (typeof initialNote === 'string' ? initialNote : '') }));
+                yield workspace.revealLeaf(leaf);
+            }
+            catch (_b) {
+                if (created && this.desktopVoiceLeaf === created) {
+                    created.detach();
+                    this.desktopVoiceLeaf = null;
+                }
+                if (!this.voiceUnloading)
+                    new obsidian.Notice('Could not open Talk to Your Vault in the main workspace.');
+            }
+            finally {
+                this.desktopVoiceOpening = false;
+            }
+        });
     }
     resolveVoiceApiKey() {
         var _a;

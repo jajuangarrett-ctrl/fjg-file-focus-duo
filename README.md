@@ -118,3 +118,7 @@ Focused browser regression: run `npm run test:browser:build`, serve this reposit
 - The clock and bookmark toolbar buttons open the same searchable Launcher in Recent Notes or Bookmarks respectively. Switch tabs inside the launcher, or dismiss it to return to the same folder.
 - Compact phone panes use larger toolbar and folder glyphs and at least 44 px targets. Narrow panes lay out the eight toolbar controls in two even rows instead of leaving an isolated overflow button.
 - Touch coverage uses the React browser fixtures at folded and wider pane widths. No physical iPhone or vault installation is part of this release.
+
+### Silent Talk to Vault
+
+Choose **Type a message** and switch **Speak replies** off to read replies without audio. The preference is shared with the other FJG Talk to Vault panels on this device. Typed sessions leave the microphone off unless you turn it on. On desktop, chat stays on the left and opened results appear on the right.

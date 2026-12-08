@@ -1,3 +1,4 @@
+import { mountSpokenReplies } from "./spoken-replies";
 import { OBJECTIVE_CARD_VIEW, objectiveCardFor, type OpenedVaultResult } from './objective-card';
 import { FileView, Modal, Platform, TFile, WorkspaceMobileDrawer, setIcon, type App } from 'obsidian';
 import type FileTreeAlternativePlugin from '../main';
@@ -39,6 +40,7 @@ export class VaultVoiceModal extends Modal {
   private transcript!: HTMLElement;
   private saved!: HTMLElement;
   private sources!: HTMLElement;
+  private stopSpokenReplies?: () => void;
   private audio!: HTMLAudioElement;
   private startButton!: HTMLButtonElement;
   private muteButton!: HTMLButtonElement;
@@ -114,7 +116,7 @@ export class VaultVoiceModal extends Modal {
       this.mobileResultsBody = this.mobileResultsArea.createDiv({ cls: 'fjgduo-vault-live-results-body' });
     }
     root.createEl('p', { cls: 'fjgduo-vault-live-intro', text: 'Ask about your notes, capture a thought, or say what to update. Clear edits save immediately.' });
-    root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Starting voice or sending text shares your messages, the vault name, selected paths and relevant note excerpts with OpenAI. Voice also sends microphone audio; starting with text keeps the microphone off. Spoken replies are on. API charges may apply. ' + (this.plugin.settings.liveApiKey?.trim() ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
+    root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Starting voice or sending text shares your messages, the vault name, selected paths and relevant note excerpts with OpenAI. Voice also sends microphone audio; starting with text keeps the microphone off. API charges may apply. ' + (this.plugin.settings.liveApiKey?.trim() ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
     this.status = (Platform.isMobile ? chat : root).createEl('p', { cls: 'fjgduo-vault-live-status', text: 'Microphone off — review the details before starting', attr: { role: 'status', 'aria-live': 'polite' } });
     this.inputStatus = root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Microphone off.', attr: { role: 'status', 'aria-live': 'polite', 'aria-label': 'Microphone input' } });
     this.coverage = root.createEl('p', { cls: 'fjgduo-vault-live-coverage', attr: { role: 'status' } });
@@ -142,7 +144,7 @@ export class VaultVoiceModal extends Modal {
     const label = this.composer.createEl('label', { text: 'Message to your vault assistant' });
     this.textInput = label.createEl('textarea', { placeholder: 'Type the same request you would say…', attr: { 'aria-label': 'Message to your vault assistant', rows: '3', maxlength: '8000', enterkeyhint: 'send', 'data-ignore-swipe': '' } });
     this.sendButton = this.composer.createEl('button', { text: 'Send message', cls: 'mod-cta', attr: { type: 'submit', 'data-ignore-swipe': '' } });
-    this.composer.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Same conversation, AI tools and spoken replies as voice. Enter sends; Shift+Enter adds a line. Clear requested edits save immediately.' });
+    this.composer.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Same conversation and AI tools as voice. Use Speak replies for silent chat. Enter sends; Shift+Enter adds a line. Clear requested edits save immediately.' });
     this.composer.addEventListener('submit', event => { event.preventDefault(); void this.sendText(); });
     // A physical touch uses the click's activation directly instead of relying on native form submission.
     this.sendButton.addEventListener('click', event => { event.preventDefault(); void this.sendText(); });
@@ -150,6 +152,7 @@ export class VaultVoiceModal extends Modal {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); void this.sendText(); }
     });
     this.audio = root.createEl('audio', { attr: { controls: '', autoplay: '', playsinline: '', 'aria-label': 'Assistant voice playback' } });
+    this.stopSpokenReplies = mountSpokenReplies(controls.createEl('button', { text: 'Speak replies', type: 'button' }), this.audio, true);
     this.audioAnchor = root.ownerDocument.createComment('voice playback position');
     this.audio.before(this.audioAnchor);
     this.transcript = root.createDiv({ cls: 'fjgduo-vault-live-transcript', attr: { role: 'log', 'aria-label': 'Conversation', 'aria-live': 'polite' } });
@@ -280,6 +283,7 @@ export class VaultVoiceModal extends Modal {
   private finish(): void {
     if (this.closed) return;
     this.closed = true;
+    this.stopSpokenReplies?.();
     this.stopViewport?.(); this.stopViewport = undefined;
     this.stopWorkspaceViewport?.(); this.stopWorkspaceViewport = undefined;
     this.clearSplit();

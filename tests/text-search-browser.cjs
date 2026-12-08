@@ -132,6 +132,8 @@ window.openVoice();`;
     };
 
     assert.deepEqual(await page.evaluate(()=>({api:window.apiCalls,mic:window.micCalls,keys:window.keyCalls})),{api:0,mic:0,keys:0});
+    await page.getByRole('button',{name:'Speak replies: On',exact:true}).click();
+    assert.equal(await page.locator('audio').evaluate(el=>el.muted && !el.controls),true);
     await page.getByRole('button',{name:'Type a message',exact:true}).click();
     const input=page.getByRole('textbox',{name:'Message to your vault assistant'});
     assert.ok(await input.evaluate(el=>el===document.activeElement));
@@ -145,6 +147,9 @@ window.openVoice();`;
     await page.getByRole('button',{name:'Send message',exact:true}).waitFor();
     assert.match(await page.locator('.fjgduo-vault-live-status').innerText(),/Ready.*Microphone off/);
     assert.deepEqual(await page.evaluate(()=>({api:window.apiCalls,mic:window.micCalls,keys:window.keyCalls})),{api:1,mic:0,keys:1});
+    assert.equal(await page.locator('audio').evaluate(el=>el.muted),true);
+    await page.getByRole('button',{name:'Speak replies: Off',exact:true}).click();
+    assert.equal(await page.locator('audio').evaluate(el=>!el.muted),true);
     const protocol=await page.evaluate(()=>window.peer.channel.sent.map(e=>e.type));assert.ok(protocol.includes('response.item.create'));assert.equal(protocol.filter(t=>t==='response.create').length,2);
     for(const width of [320,390,670]){
       await page.setViewportSize({width,height:844});

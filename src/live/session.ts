@@ -129,6 +129,7 @@ export class VaultLiveSession {
         if (this.disposed || this.ending) return;
         this.audio.srcObject = new MediaStream([event.track]);
         void this.audio.play().catch(() => {
+          if (this.audio.muted) return;
           this.playbackBlocked = true;
           if (this.active) this.callbacks.state("connected", this.textOnly ? "Ready — type your message. Microphone off. Press play below to hear replies." : "Ready — start speaking. Press play below to hear replies.");
         });

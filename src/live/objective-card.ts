@@ -14,5 +14,5 @@ export function objectiveCardFor(app: App, file: TFile) {
   if (typeof manager?.resolveVoiceObjective !== 'function' || typeof manager.showVoiceObjective !== 'function') return;
   const id = manager.resolveVoiceObjective(file);
   if (!id) return;
-  return { id, open: (leaf: WorkspaceLeaf) => manager.showVoiceObjective!(leaf, id, file) };
+  return { id, viewType: OBJECTIVE_CARD_VIEW, open: (leaf: WorkspaceLeaf) => manager.showVoiceObjective!(leaf, id, file) };
 }

@@ -9,6 +9,8 @@ import { ensureNoteProperties, ensureNotePropertiesWithNotice, isMarkdownFile } 
 import { getPageText } from 'utils/noteContent';
 import { DebouncedBatchQueue, getMobilePerformancePolicy } from './mobilePerformance';
 import { VaultVoiceModal } from './live/modal';
+import { VaultVoiceView } from './live/desktop-view';
+import { desktopVoiceAnchor, VAULT_VOICE_VIEW_TYPE } from './live/desktop-workspace';
 import { FoldLayoutController, type FoldPose } from './foldLayout';
 
 type AppWithCommands = App & { commands?: { removeCommand?: (id: string) => void } };
@@ -42,6 +44,9 @@ export default class FileTreeAlternativePlugin extends Plugin {
     private foldLayoutEvent?: EventRef;
     private foldTraceModal?: Modal;
     private unregisterFoldCommands?: () => void;
+    private desktopVoiceLeaf: WorkspaceLeaf | null = null;
+    private desktopVoiceOpening = false;
+    private voiceUnloading = false;
     private vaultVoiceModal: VaultVoiceModal | null = null;
     settings: FileTreeAlternativePluginSettings;
     lastActiveFile: TFile | null = null;
@@ -91,6 +96,9 @@ export default class FileTreeAlternativePlugin extends Plugin {
         await this.importOriginalVisibilitySettings();
         this.lastActiveFile = this.app.workspace.getActiveFile();
         if (Platform.isMobile) rememberMobileFolderDocument(this.app.workspace, this.app.workspace.activeLeaf);
+        this.registerView(VAULT_VOICE_VIEW_TYPE, leaf => new VaultVoiceView(leaf, this, closed => {
+            if (this.desktopVoiceLeaf === closed) this.desktopVoiceLeaf = null;
+        }));
         this.addCommand({ id: 'talk-to-vault', name: 'Talk to Your Vault', callback: () => this.openVaultVoice() });
 
         // Register File Tree View
@@ -246,6 +254,12 @@ export default class FileTreeAlternativePlugin extends Plugin {
     }
 
     onunload() {
+        this.voiceUnloading = true;
+        const desktopVoice = this.desktopVoiceLeaf;
+        this.desktopVoiceLeaf = null;
+        if (desktopVoice?.view instanceof VaultVoiceView) desktopVoice.view.shutdown();
+        else desktopVoice?.detach();
+        this.app.workspace.detachLeavesOfType(VAULT_VOICE_VIEW_TYPE);
         if (this.foldController) this.stopFoldLayout();
         this.vaultVoiceModal?.shutdown();
         console.log('Unloading FJG File Focus Duo Plugin');
@@ -406,9 +420,48 @@ export default class FileTreeAlternativePlugin extends Plugin {
     }
 
     openVaultVoice(selection = { folder: '', note: '' }): void {
+        if (this.voiceUnloading) return;
+        if (!Platform.isMobile) { void this.openDesktopVaultVoice(selection); return; }
         if (this.vaultVoiceModal) { this.vaultVoiceModal.restoreChat(); return; }
         this.vaultVoiceModal = new VaultVoiceModal(this.app, this, selection, () => { this.vaultVoiceModal = null; });
         this.vaultVoiceModal.openResponsive();
+    }
+
+    private async openDesktopVaultVoice(selection: { folder: string; note: string }): Promise<void> {
+        if (this.desktopVoiceOpening) return;
+        const workspace = this.app.workspace;
+        this.desktopVoiceOpening = true;
+        let created: WorkspaceLeaf | null = null;
+        try {
+            if (this.desktopVoiceLeaf) {
+                await workspace.revealLeaf(this.desktopVoiceLeaf);
+                return;
+            }
+            // A workspace saved with a former chat may restore a dormant tab.
+            // Never resume old audio or add a duplicate chat split.
+            workspace.detachLeavesOfType(VAULT_VOICE_VIEW_TYPE);
+            const anchor = desktopVoiceAnchor(workspace);
+            if (!anchor || anchor.getRoot() !== workspace.rootSplit) throw new Error('Main workspace unavailable.');
+            const initialNote = anchor.getViewState().state?.file;
+            const leaf = created = workspace.createLeafBySplit(anchor, 'vertical', true);
+            this.desktopVoiceLeaf = leaf;
+            await leaf.setViewState({ type: VAULT_VOICE_VIEW_TYPE, active: true });
+            if (typeof leaf.loadIfDeferred === 'function') await leaf.loadIfDeferred();
+            if (this.voiceUnloading || this.desktopVoiceLeaf !== leaf) return;
+            if (!(leaf.view instanceof VaultVoiceView)) throw new Error('Vault conversation view unavailable.');
+            leaf.view.attachConversation(anchor, {
+                ...selection, note: selection.note || (typeof initialNote === 'string' ? initialNote : ''),
+            });
+            await workspace.revealLeaf(leaf);
+        } catch {
+            if (created && this.desktopVoiceLeaf === created) {
+                created.detach();
+                this.desktopVoiceLeaf = null;
+            }
+            if (!this.voiceUnloading) new Notice('Could not open Talk to Your Vault in the main workspace.');
+        } finally {
+            this.desktopVoiceOpening = false;
+        }
     }
 
     async resolveVoiceApiKey(): Promise<string> {
