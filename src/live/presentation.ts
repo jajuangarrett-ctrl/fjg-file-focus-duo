@@ -64,3 +64,39 @@ export function followVoiceViewport(host: HTMLElement, onWidth: (width: number) 
     host.classList.remove('fjgduo-vault-live-keyboard');
   };
 }
+
+/** Size the modal container from the visual viewport itself, not from the
+ * keyboard-obscured or panned native modal box. Mirrors Objective Manager. */
+export function followModalViewport(host: HTMLElement, onWidth: (width: number) => void): () => void {
+  const win = host.ownerDocument.defaultView;
+  if (!win) return () => {};
+  const visual = win.visualViewport;
+  let frame: number | undefined;
+  const measure = () => {
+    frame = undefined;
+    const width = visual?.width ?? win.innerWidth;
+    const height = visual?.height ?? win.innerHeight;
+    if (width <= 0 || height <= 0) return;
+    const pixels = [visual?.offsetLeft ?? 0, visual?.offsetTop ?? 0, width, height];
+    voiceViewportProperties.forEach((key, i) => host.style.setProperty(`--fjgduo-voice-${key}`, `${pixels[i]}px`));
+    // Size from the visible height even if the host resizes its layout viewport too.
+    const covered = !!visual && Math.abs(visual.scale - 1) < 0.02 && win.innerHeight - height > 80;
+    host.classList.toggle('fjgduo-vault-live-keyboard', covered);
+    onWidth(width);
+  };
+  const schedule = () => {
+    if (frame === undefined) frame = win.requestAnimationFrame(measure);
+  };
+  win.addEventListener('resize', schedule);
+  visual?.addEventListener('resize', schedule);
+  visual?.addEventListener('scroll', schedule);
+  measure();
+  return () => {
+    if (frame !== undefined) win.cancelAnimationFrame(frame);
+    win.removeEventListener('resize', schedule);
+    visual?.removeEventListener('resize', schedule);
+    visual?.removeEventListener('scroll', schedule);
+    voiceViewportProperties.forEach(key => host.style.removeProperty(`--fjgduo-voice-${key}`));
+    host.classList.remove('fjgduo-vault-live-keyboard');
+  };
+}

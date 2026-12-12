@@ -5,7 +5,7 @@ import type FileTreeAlternativePlugin from '../main';
 import { VaultLiveSession, type LiveState } from './session';
 import { VaultLiveTools, type VaultPort, type VaultSearchRequest } from './vault-tools';
 import { VaultSearchResultsContent, VaultSearchResultsModal } from './search-results';
-import { canSplitVoice, followVoiceViewport, VOICE_SPLIT_MIN_WIDTH } from './presentation';
+import { canSplitVoice, followModalViewport, followVoiceViewport, VOICE_SPLIT_MIN_WIDTH } from './presentation';
 
 export class VaultVoiceModal extends Modal {
   private session?: VaultLiveSession;
@@ -88,7 +88,7 @@ export class VaultVoiceModal extends Modal {
     if (Platform.isMobile) {
       this.containerEl.classList.add('fjgduo-vault-live-mobile-host');
       this.minimizeButton?.setText(this.app.workspace.getActiveFile() ? 'Show Note' : 'Minimize');
-      this.stopViewport = followVoiceViewport(this.containerEl, width => {
+      this.stopViewport = followModalViewport(this.containerEl, width => {
         this.containerEl.classList.toggle('fjgduo-vault-live-narrow', width < VOICE_SPLIT_MIN_WIDTH);
       });
       this.watchWorkspace();
@@ -117,7 +117,7 @@ export class VaultVoiceModal extends Modal {
     }
     root.createEl('p', { cls: 'fjgduo-vault-live-intro', text: 'Ask about your notes, capture a thought, or say what to update. Clear edits save immediately.' });
     root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Starting voice or sending text shares your messages, the vault name, selected paths and relevant note excerpts with OpenAI. Voice also sends microphone audio; starting with text keeps the microphone off. API charges may apply. ' + (this.plugin.settings.liveApiKey?.trim() ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
-    this.status = (Platform.isMobile ? chat : root).createEl('p', { cls: 'fjgduo-vault-live-status', text: 'Microphone off — review the details before starting', attr: { role: 'status', 'aria-live': 'polite' } });
+    this.status = root.createEl('p', { cls: 'fjgduo-vault-live-status', text: 'Microphone off — review the details before starting', attr: { role: 'status', 'aria-live': 'polite' } });
     this.inputStatus = root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Microphone off.', attr: { role: 'status', 'aria-live': 'polite', 'aria-label': 'Microphone input' } });
     this.coverage = root.createEl('p', { cls: 'fjgduo-vault-live-coverage', attr: { role: 'status' } });
     const controls = root.createDiv({ cls: 'fjgduo-vault-live-controls' });
@@ -131,19 +131,29 @@ export class VaultVoiceModal extends Modal {
     this.expandButton = controls.createEl('button', { text: 'Expand conversation', cls: 'fjgduo-vault-live-expand' });
     this.expandButton.addEventListener('click', () => this.setCompact(false));
     this.textToggle = controls.createEl('button', { text: 'Type a message', attr: { 'aria-expanded': 'false' } });
-    this.textToggle.addEventListener('click', () => {
-      this.composer.hidden = !this.composer.hidden;
-      this.textToggle.setAttribute('aria-expanded', String(!this.composer.hidden));
-      if (!this.composer.hidden) {
-        this.textInput.focus();
-        if (Platform.isMobile) this.scrollArea.scrollTop = this.scrollArea.scrollHeight;
+    const setTyping = (open: boolean) => {
+      this.composer.hidden = !open;
+      this.textToggle.setAttribute('aria-expanded', String(open));
+      if (open) this.textInput.focus({ preventScroll: true });
+      else {
+        this.textInput.blur();
+        this.textToggle.focus({ preventScroll: true });
       }
-    });
+    };
+    this.textToggle.addEventListener('click', () => setTyping(this.composer.hidden));
     this.composer = (Platform.isMobile ? chat : root).createEl('form', { cls: 'fjgduo-vault-live-composer', attr: { 'data-ignore-swipe': '' } });
     this.composer.hidden = true;
-    const label = this.composer.createEl('label', { text: 'Message to your vault assistant' });
-    this.textInput = label.createEl('textarea', { placeholder: 'Type the same request you would say…', attr: { 'aria-label': 'Message to your vault assistant', rows: '3', maxlength: '8000', enterkeyhint: 'send', 'data-ignore-swipe': '' } });
-    this.sendButton = this.composer.createEl('button', { text: 'Send message', cls: 'mod-cta', attr: { type: 'submit', 'data-ignore-swipe': '' } });
+    if (Platform.isMobile) {
+      const hide = this.composer.createEl('button', {
+        cls: 'fjgduo-vault-live-hide-typing', attr: { type: 'button', 'aria-label': 'Hide typing', 'data-ignore-swipe': '' }
+      });
+      setIcon(hide, 'x');
+      hide.addEventListener('click', () => setTyping(false));
+    }
+    const label = this.composer.createEl('label');
+    label.createSpan({ text: 'Message to your vault assistant', cls: 'fjgduo-vault-live-input-label' });
+    this.textInput = label.createEl('textarea', { placeholder: 'Ask about your vault…', attr: { 'aria-label': 'Message to your vault assistant', rows: Platform.isMobile ? '1' : '3', maxlength: '8000', enterkeyhint: 'send', 'data-ignore-swipe': '' } });
+    this.sendButton = this.composer.createEl('button', { text: Platform.isMobile ? 'Send' : 'Send message', cls: 'mod-cta', attr: { 'aria-label': 'Send message', type: 'submit', 'data-ignore-swipe': '' } });
     this.composer.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Same conversation and AI tools as voice. Use Speak replies for silent chat. Enter sends; Shift+Enter adds a line. Clear requested edits save immediately.' });
     this.composer.addEventListener('submit', event => { event.preventDefault(); void this.sendText(); });
     // A physical touch uses the click's activation directly instead of relying on native form submission.
@@ -481,7 +491,9 @@ export class VaultVoiceModal extends Modal {
     if (!this.sendButton || this.closed) return;
     const connecting = ['connecting', 'ending'].includes(this.status.dataset.state || '');
     this.sendButton.disabled = connecting || this.backendBusy;
-    this.sendButton.setText(this.backendBusy ? 'Assistant working…' : connecting ? 'Connecting…' : 'Send message');
+    const label = this.backendBusy ? 'Assistant working…' : connecting ? 'Connecting…' : 'Send message';
+    this.sendButton.setAttribute('aria-label', label);
+    this.sendButton.setText(Platform.isMobile ? (this.backendBusy || connecting ? '…' : 'Send') : label);
   }
   private markTextSent(): void {
     this.awaitingTextReply = true;

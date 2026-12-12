@@ -1,3 +1,9 @@
+## Talk to Vault typing on iPhone Duo — 0.1.27
+
+- The mobile chat uses the Objective Manager-style Hide / message / Send row beneath a scrollable conversation.
+- The standalone sheet follows the visible screen when the keyboard opens. Where the workspace fits a split, chat remains beside the native note or objective.
+- Hiding typing, minimizing chat, or changing layouts retains an unsent draft.
+
 ## Folder Navigator beside Home — 0.1.24
 
 Open Folder Navigator directly beside Home in the Duo toolbar, or choose it from Shortcuts / All File Focus buttons. It uses the FJG Note Navigator Toolbar command. Folded layouts keep both buttons on the same row with at least 44px touch targets.

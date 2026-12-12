@@ -174,8 +174,13 @@ window.openVoice();`;
     await visual.evaluate(vv=>{Object.defineProperty(vv,'height',{configurable:true,value:264});Object.defineProperty(vv,'offsetTop',{configurable:true,value:38});vv.dispatchEvent(new Event('resize'));});
     await page.getByRole('button',{name:'Type a message',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('.modal-container').classList.contains('fjgduo-vault-live-keyboard'));
-    const keyboard = await page.locator('.fjgduo-vault-live-modal').evaluate(el=>{const modal=el.getBoundingClientRect(), composer=el.querySelector('form').getBoundingClientRect(), send=el.querySelector('form button').getBoundingClientRect();return {top:modal.top,left:modal.left,right:modal.right,bottom:modal.bottom,composer:composer.bottom,send:send.bottom};});
+    const keyboard = await page.locator('.fjgduo-vault-live-modal').evaluate(el=>{const modal=el.getBoundingClientRect(), composer=el.querySelector('form').getBoundingClientRect(), send=el.querySelector('form button[type=submit]').getBoundingClientRect();return {top:modal.top,left:modal.left,right:modal.right,bottom:modal.bottom,composer:composer.bottom,send:send.bottom};});
     assert.ok(Math.abs(keyboard.top-38)<=1&&keyboard.left===0&&keyboard.right===390&&keyboard.bottom<=303&&keyboard.composer<=302&&keyboard.send<=302, JSON.stringify(keyboard));
+    await input.fill('Draft while typing');
+    await centerTap(page.getByRole('button',{name:'Hide typing'}));
+    assert.equal(await input.isVisible(),false);
+    await centerTap(page.getByRole('button',{name:'Type a message',exact:true}));
+    assert.equal(await input.inputValue(),'Draft while typing');
     await page.screenshot({path:'/tmp/duo-vault-keyboard.png'});
     await input.fill('Find summer');await centerTap(send);
     await visual.evaluate(vv=>{delete vv.height;delete vv.offsetTop;vv.dispatchEvent(new Event('resize'));});
@@ -241,7 +246,7 @@ window.openVoice();`;
     await page.waitForFunction(()=>document.querySelector('.workspace-split').classList.contains('fjgduo-vault-live-keyboard'));
     await input.fill('Find winter in wide chat');
     await centerTap(send);
-    const sendBottom=await split.locator('form button').evaluate(el=>el.getBoundingClientRect().bottom);
+    const sendBottom=await split.locator('form button[type=submit]').evaluate(el=>el.getBoundingClientRect().bottom);
     assert.ok(sendBottom<=240, sendBottom);
     await visual.evaluate(vv=>{delete vv.height;delete vv.offsetTop;vv.dispatchEvent(new Event('resize'));});
     await send.waitFor();
@@ -320,6 +325,29 @@ window.openVoice();`;
     assert.equal(await split.count(),0);
     assert.equal(await page.evaluate(()=>window.drawerCollapses),beforeNarrow);
     assert.equal(await page.locator('.workspace-split').evaluate(r=>r.offsetWidth),674);
+    // Reproduce the wide fallback in the screenshot (another pane or a pinned
+    // drawer blocks docking): themed native modal + a short, panned keyboard viewport.
+    await page.addStyleTag({content:'.is-mobile .modal-container .modal { transform: translateY(32px); } .is-mobile .modal-content { max-height: 78%; }'});
+    await page.evaluate(()=>document.body.classList.add('is-mobile'));
+    await centerTap(page.getByRole('button',{name:'Type a message',exact:true}));
+    await input.fill('Unfolded fallback draft');
+    await visual.evaluate(vv=>{
+      Object.defineProperties(vv,{height:{configurable:true,value:158},offsetTop:{configurable:true,value:52}});
+      vv.dispatchEvent(new Event('scroll'));
+    });
+    await page.waitForFunction(()=>document.querySelector('.modal-container').classList.contains('fjgduo-vault-live-keyboard'));
+    const short = await input.evaluate(el=>{
+      const box=el.getBoundingClientRect(), send=el.form.querySelector('[type=submit]').getBoundingClientRect();
+      const hit=({left,top,width,height})=>document.elementFromPoint(left+width/2,top+height/2);
+      return {top:box.top, bottom:box.bottom, sendBottom:send.bottom, inputHit:hit(box)===el,
+        sendHit:hit(send)===el.form.querySelector('[type=submit]'), focus:document.activeElement===el};
+    });
+    assert.ok(short.top>=52 && short.bottom<=210 && short.sendBottom<=210 && short.inputHit && short.sendHit && short.focus,JSON.stringify(short));
+    assert.equal(await input.inputValue(),'Unfolded fallback draft');
+    await page.screenshot({path:'/tmp/duo-chat-short-wide.png'});
+    await visual.evaluate(vv=>{delete vv.height;delete vv.offsetTop;vv.dispatchEvent(new Event('resize'));});
+    await page.evaluate(()=>document.body.classList.remove('is-mobile'));
+
     await page.getByRole('button',{name:'Show Note',exact:true}).click();await restore.waitFor();
     await noteMenu('Reading view');
     await centerTap(restore);await page.locator('.fjgduo-vault-live-modal').waitFor();

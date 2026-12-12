@@ -1214,6 +1214,15 @@ body.is-phone .duo-navigator.duo-compact .fjgduo-expand-chevron { width:18px; he
 /* The mobile conversation is one surface. Its composer follows the visual
    viewport (not the layout viewport behind the on-screen keyboard). */
 .modal-container.fjgduo-vault-live-mobile-host {
+    position: fixed;
+    inset: var(--fjgduo-voice-top, 0px) auto auto var(--fjgduo-voice-left, 0px);
+    width: var(--fjgduo-voice-width, 100vw);
+    height: var(--fjgduo-voice-height, 100dvh);
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
     --fjgduo-voice-safe-top: max(0px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
     --fjgduo-voice-safe-end: max(0px, env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
     --fjgduo-voice-safe-bottom: max(0px, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
@@ -1222,15 +1231,15 @@ body.is-phone .duo-navigator.duo-compact .fjgduo-expand-chevron { width:18px; he
 .modal-container.fjgduo-vault-live-mobile-host.fjgduo-vault-live-keyboard {
     --fjgduo-voice-safe-bottom: 0px;
 }
-.fjgduo-vault-live-mobile-host .fjgduo-vault-live-modal {
+.modal-container.fjgduo-vault-live-mobile-host .modal.fjgduo-vault-live-modal {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    position: absolute;
+    position: relative;
     inset: auto;
-    left: calc(var(--fjgduo-voice-left, 0px) + var(--fjgduo-voice-width, 100vw) / 2);
-    top: calc(var(--fjgduo-voice-top, 0px) + var(--fjgduo-voice-height, 100dvh) / 2);
-    translate: -50% -50%;
+    transform: none;
+    translate: none;
+    flex: none;
     width: min(650px, calc(var(--fjgduo-voice-width, 100vw) - 16px));
     height: min(770px, calc(var(--fjgduo-voice-height, 100dvh) - 16px));
     min-width: 0;
@@ -1240,12 +1249,9 @@ body.is-phone .duo-navigator.duo-compact .fjgduo-expand-chevron { width:18px; he
     padding: 0;
     overflow: hidden;
 }
-.fjgduo-vault-live-mobile-host.fjgduo-vault-live-narrow .fjgduo-vault-live-modal {
-    left: var(--fjgduo-voice-left, 0px);
-    top: var(--fjgduo-voice-top, 0px);
-    translate: none;
-    width: var(--fjgduo-voice-width, 100vw);
-    height: var(--fjgduo-voice-height, 100dvh);
+.modal-container.fjgduo-vault-live-mobile-host:is(.fjgduo-vault-live-narrow,.fjgduo-vault-live-keyboard) .modal.fjgduo-vault-live-modal {
+    width: 100%;
+    height: 100%;
     border-radius: 0;
 }
 .fjgduo-vault-live-mobile-host .fjgduo-vault-live-modal .modal-header {
@@ -1293,6 +1299,7 @@ body.is-phone .duo-navigator.duo-compact .fjgduo-expand-chevron { width:18px; he
 .fjgduo-vault-live-mobile-host .fjgduo-vault-live-modal .modal-content {
     padding: 0;
     margin: 0;
+    max-height: none;
 }
 .fjgduo-vault-live-mobile-host :is(.fjgduo-vault-live-chat,.fjgduo-vault-live-mobile-results,.fjgduo-vault-live-composer)[hidden] {
     display: none;
@@ -1316,21 +1323,25 @@ body.is-phone .duo-navigator.duo-compact .fjgduo-expand-chevron { width:18px; he
     box-sizing: border-box;
     flex: 0 0 auto;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
     gap: 4px 8px;
     margin: 0;
-    max-height: min(56%, 150px);
-    overflow: auto;
-    overscroll-behavior: contain;
     padding: 6px calc(12px + var(--fjgduo-voice-safe-end)) calc(6px + var(--fjgduo-voice-safe-bottom)) calc(12px + var(--fjgduo-voice-safe-start));
     border-top: 1px solid var(--background-modifier-border);
     background: var(--background-primary);
 }
-.fjgduo-vault-live-mobile-host .fjgduo-vault-live-composer label { gap: 2px; font-size: var(--font-ui-small); }
+/* Keep the same compact Hide / type / Send row as Objective Manager. */
+.fjgduo-vault-live-mobile-host .fjgduo-vault-live-input-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
 .fjgduo-vault-live-mobile-host .fjgduo-vault-live-composer textarea {
     box-sizing: border-box;
-    height: 56px;
+    height: 44px;
     min-height: 44px;
     resize: none;
     font-size: 16px;
@@ -1342,9 +1353,8 @@ body.is-phone .duo-navigator.duo-compact .fjgduo-expand-chevron { width:18px; he
     max-width: 108px;
     white-space: normal;
 }
-.fjgduo-vault-live-mobile-host .fjgduo-vault-live-composer p { grid-column: 1 / -1; }
-.fjgduo-vault-live-keyboard .fjgduo-vault-live-composer textarea { height: 44px; }
-.fjgduo-vault-live-keyboard .fjgduo-vault-live-composer p { display: none; }
+.fjgduo-vault-live-mobile-host .fjgduo-vault-live-composer .fjgduo-vault-live-hide-typing { padding: 4px; }
+.fjgduo-vault-live-mobile-host .fjgduo-vault-live-composer p { display: none; }
 .fjgduo-vault-live-mobile-results {
     padding: 8px calc(12px + var(--fjgduo-voice-safe-end)) calc(8px + var(--fjgduo-voice-safe-bottom)) calc(12px + var(--fjgduo-voice-safe-start));
 }
@@ -1461,10 +1471,6 @@ body.is-phone .duo-navigator.duo-compact .fjgduo-expand-chevron { width:18px; he
     overflow-wrap: anywhere;
 }
 .fjgduo-vault-live-mobile-host .fjgduo-vault-live-composer :is(button,textarea) { touch-action: manipulation; }
-.fjgduo-vault-live-keyboard .fjgduo-vault-live-composer {
-    flex: 0 0 auto;
-    max-height: 90px;
-}
 .modal-container.fjgduo-vault-live-handoff,
 .modal-container.fjgduo-vault-live-handoff .modal,
 .modal-container.fjgduo-vault-live-handoff .modal-bg {

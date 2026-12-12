@@ -8141,6 +8141,46 @@ function followVoiceViewport(host, onWidth, reserveNavbar = false) {
         host.classList.remove('fjgduo-vault-live-keyboard');
     };
 }
+/** Size the modal container from the visual viewport itself, not from the
+ * keyboard-obscured or panned native modal box. Mirrors Objective Manager. */
+function followModalViewport(host, onWidth) {
+    const win = host.ownerDocument.defaultView;
+    if (!win)
+        return () => { };
+    const visual = win.visualViewport;
+    let frame;
+    const measure = () => {
+        var _a, _b, _c, _d;
+        frame = undefined;
+        const width = (_a = visual === null || visual === void 0 ? void 0 : visual.width) !== null && _a !== void 0 ? _a : win.innerWidth;
+        const height = (_b = visual === null || visual === void 0 ? void 0 : visual.height) !== null && _b !== void 0 ? _b : win.innerHeight;
+        if (width <= 0 || height <= 0)
+            return;
+        const pixels = [(_c = visual === null || visual === void 0 ? void 0 : visual.offsetLeft) !== null && _c !== void 0 ? _c : 0, (_d = visual === null || visual === void 0 ? void 0 : visual.offsetTop) !== null && _d !== void 0 ? _d : 0, width, height];
+        voiceViewportProperties.forEach((key, i) => host.style.setProperty(`--fjgduo-voice-${key}`, `${pixels[i]}px`));
+        // Size from the visible height even if the host resizes its layout viewport too.
+        const covered = !!visual && Math.abs(visual.scale - 1) < 0.02 && win.innerHeight - height > 80;
+        host.classList.toggle('fjgduo-vault-live-keyboard', covered);
+        onWidth(width);
+    };
+    const schedule = () => {
+        if (frame === undefined)
+            frame = win.requestAnimationFrame(measure);
+    };
+    win.addEventListener('resize', schedule);
+    visual === null || visual === void 0 ? void 0 : visual.addEventListener('resize', schedule);
+    visual === null || visual === void 0 ? void 0 : visual.addEventListener('scroll', schedule);
+    measure();
+    return () => {
+        if (frame !== undefined)
+            win.cancelAnimationFrame(frame);
+        win.removeEventListener('resize', schedule);
+        visual === null || visual === void 0 ? void 0 : visual.removeEventListener('resize', schedule);
+        visual === null || visual === void 0 ? void 0 : visual.removeEventListener('scroll', schedule);
+        voiceViewportProperties.forEach(key => host.style.removeProperty(`--fjgduo-voice-${key}`));
+        host.classList.remove('fjgduo-vault-live-keyboard');
+    };
+}
 
 class VaultVoiceModal extends obsidian.Modal {
     constructor(app, plugin, selection, release) {
@@ -8190,7 +8230,7 @@ class VaultVoiceModal extends obsidian.Modal {
         if (obsidian.Platform.isMobile) {
             this.containerEl.classList.add('fjgduo-vault-live-mobile-host');
             (_a = this.minimizeButton) === null || _a === void 0 ? void 0 : _a.setText(this.app.workspace.getActiveFile() ? 'Show Note' : 'Minimize');
-            this.stopViewport = followVoiceViewport(this.containerEl, width => {
+            this.stopViewport = followModalViewport(this.containerEl, width => {
                 this.containerEl.classList.toggle('fjgduo-vault-live-narrow', width < VOICE_SPLIT_MIN_WIDTH);
             });
             this.watchWorkspace();
@@ -8222,7 +8262,7 @@ class VaultVoiceModal extends obsidian.Modal {
         }
         root.createEl('p', { cls: 'fjgduo-vault-live-intro', text: 'Ask about your notes, capture a thought, or say what to update. Clear edits save immediately.' });
         root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Starting voice or sending text shares your messages, the vault name, selected paths and relevant note excerpts with OpenAI. Voice also sends microphone audio; starting with text keeps the microphone off. API charges may apply. ' + (((_a = this.plugin.settings.liveApiKey) === null || _a === void 0 ? void 0 : _a.trim()) ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
-        this.status = (obsidian.Platform.isMobile ? chat : root).createEl('p', { cls: 'fjgduo-vault-live-status', text: 'Microphone off — review the details before starting', attr: { role: 'status', 'aria-live': 'polite' } });
+        this.status = root.createEl('p', { cls: 'fjgduo-vault-live-status', text: 'Microphone off — review the details before starting', attr: { role: 'status', 'aria-live': 'polite' } });
         this.inputStatus = root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Microphone off.', attr: { role: 'status', 'aria-live': 'polite', 'aria-label': 'Microphone input' } });
         this.coverage = root.createEl('p', { cls: 'fjgduo-vault-live-coverage', attr: { role: 'status' } });
         const controls = root.createDiv({ cls: 'fjgduo-vault-live-controls' });
@@ -8237,20 +8277,30 @@ class VaultVoiceModal extends obsidian.Modal {
         this.expandButton = controls.createEl('button', { text: 'Expand conversation', cls: 'fjgduo-vault-live-expand' });
         this.expandButton.addEventListener('click', () => this.setCompact(false));
         this.textToggle = controls.createEl('button', { text: 'Type a message', attr: { 'aria-expanded': 'false' } });
-        this.textToggle.addEventListener('click', () => {
-            this.composer.hidden = !this.composer.hidden;
-            this.textToggle.setAttribute('aria-expanded', String(!this.composer.hidden));
-            if (!this.composer.hidden) {
-                this.textInput.focus();
-                if (obsidian.Platform.isMobile)
-                    this.scrollArea.scrollTop = this.scrollArea.scrollHeight;
+        const setTyping = (open) => {
+            this.composer.hidden = !open;
+            this.textToggle.setAttribute('aria-expanded', String(open));
+            if (open)
+                this.textInput.focus({ preventScroll: true });
+            else {
+                this.textInput.blur();
+                this.textToggle.focus({ preventScroll: true });
             }
-        });
+        };
+        this.textToggle.addEventListener('click', () => setTyping(this.composer.hidden));
         this.composer = (obsidian.Platform.isMobile ? chat : root).createEl('form', { cls: 'fjgduo-vault-live-composer', attr: { 'data-ignore-swipe': '' } });
         this.composer.hidden = true;
-        const label = this.composer.createEl('label', { text: 'Message to your vault assistant' });
-        this.textInput = label.createEl('textarea', { placeholder: 'Type the same request you would say…', attr: { 'aria-label': 'Message to your vault assistant', rows: '3', maxlength: '8000', enterkeyhint: 'send', 'data-ignore-swipe': '' } });
-        this.sendButton = this.composer.createEl('button', { text: 'Send message', cls: 'mod-cta', attr: { type: 'submit', 'data-ignore-swipe': '' } });
+        if (obsidian.Platform.isMobile) {
+            const hide = this.composer.createEl('button', {
+                cls: 'fjgduo-vault-live-hide-typing', attr: { type: 'button', 'aria-label': 'Hide typing', 'data-ignore-swipe': '' }
+            });
+            obsidian.setIcon(hide, 'x');
+            hide.addEventListener('click', () => setTyping(false));
+        }
+        const label = this.composer.createEl('label');
+        label.createSpan({ text: 'Message to your vault assistant', cls: 'fjgduo-vault-live-input-label' });
+        this.textInput = label.createEl('textarea', { placeholder: 'Ask about your vault…', attr: { 'aria-label': 'Message to your vault assistant', rows: obsidian.Platform.isMobile ? '1' : '3', maxlength: '8000', enterkeyhint: 'send', 'data-ignore-swipe': '' } });
+        this.sendButton = this.composer.createEl('button', { text: obsidian.Platform.isMobile ? 'Send' : 'Send message', cls: 'mod-cta', attr: { 'aria-label': 'Send message', type: 'submit', 'data-ignore-swipe': '' } });
         this.composer.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Same conversation and AI tools as voice. Use Speak replies for silent chat. Enter sends; Shift+Enter adds a line. Clear requested edits save immediately.' });
         this.composer.addEventListener('submit', event => { event.preventDefault(); void this.sendText(); });
         // A physical touch uses the click's activation directly instead of relying on native form submission.
@@ -8716,7 +8766,9 @@ class VaultVoiceModal extends obsidian.Modal {
             return;
         const connecting = ['connecting', 'ending'].includes(this.status.dataset.state || '');
         this.sendButton.disabled = connecting || this.backendBusy;
-        this.sendButton.setText(this.backendBusy ? 'Assistant working…' : connecting ? 'Connecting…' : 'Send message');
+        const label = this.backendBusy ? 'Assistant working…' : connecting ? 'Connecting…' : 'Send message';
+        this.sendButton.setAttribute('aria-label', label);
+        this.sendButton.setText(obsidian.Platform.isMobile ? (this.backendBusy || connecting ? '…' : 'Send') : label);
     }
     markTextSent() {
         this.awaitingTextReply = true;
