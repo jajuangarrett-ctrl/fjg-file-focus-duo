@@ -1,3 +1,4 @@
+import { mountChatControls } from "./chat-controls";
 import { getChatBackend } from "./backend-profile";
 import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
 import { mountSpokenReplies } from "./spoken-replies";
@@ -45,9 +46,9 @@ class VaultVoicePanel {
     root.createEl('p', { cls: 'fjg-vault-live-intro', text: 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
     root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Starting voice or sending text shares your messages and relevant note excerpts with OpenAI. Typing keeps the microphone off unless you turn it on. API charges may apply. ' + (this.plugin.settings.liveApiKey?.trim() ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
     this.chatMode = mountVaultChatMode(root);
-    this.status = root.createEl('p', { cls: 'fjg-vault-live-status', text: 'Microphone off — press Start conversation', attr: { role: 'status', 'aria-live': 'polite' } });
+    const { actions: chatActions, status, controls } = mountChatControls(root, 'fjg-vault-live-status', "fjg-vault-live-controls", 'Microphone off — press Start conversation');
+    this.status = status;
     this.coverage = root.createEl('p', { cls: 'fjg-vault-live-coverage', attr: { role: 'status' } });
-    const controls = root.createDiv({ cls: 'fjg-vault-live-controls' });
     this.startButton = controls.createEl('button', { text: 'Start conversation', cls: 'mod-cta' });
     this.startButton.addEventListener('click', () => void this.start());
     this.muteButton = controls.createEl('button', { text: 'Mute microphone', attr: { 'aria-pressed': 'false' } });
@@ -67,7 +68,7 @@ class VaultVoicePanel {
     }
     this.audio = root.createEl('audio', { attr: { controls: '', autoplay: '', playsinline: '', 'aria-label': 'Assistant voice playback' } });
     this.stopSpokenReplies = mountSpokenReplies(controls.createEl('button', { text: 'Speak replies', type: 'button' }), this.audio, true);
-    const type = controls.createEl('button', { text: 'Type a message', type: 'button', attr: { 'aria-expanded': 'false' } });
+    const type = chatActions.createEl('button', { text: 'Type a message', type: 'button', attr: { 'aria-expanded': 'false' } });
     const composer = root.createEl('form', { cls: 'fjg-vault-live-composer' });
     composer.hidden = true;
     const label = composer.createEl('label', { text: 'Message to your vault assistant' });

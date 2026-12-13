@@ -1,3 +1,4 @@
+import { mountCopyAnswer } from "./chat-controls";
 import type { VaultAnswer, VaultChatMode } from "./vault-tools";
 
 export function mountVaultChatMode(root: HTMLElement) {
@@ -23,7 +24,9 @@ export function mountVaultChatMode(root: HTMLElement) {
 
 export function appendVaultAnswer(parent: HTMLElement, result: VaultAnswer, open: (path: string) => Promise<unknown>, onError: () => void): void {
   const card = parent.createEl('section', {cls:'fjg-vault-answer-card'});
-  card.createEl('h3', {text: result.status === 'supported' ? 'Answer from your vault' : 'Not enough evidence'});
+  const head = card.createDiv({cls:'fjg-chat-answer-heading'});
+  head.createEl('h3', {text: result.status === 'supported' ? 'Answer from your vault' : 'Not enough evidence'});
+  if (result.answer.trim()) mountCopyAnswer(head, result.answer, result.sources.map(({path,quote}) => ({label:path,quote})));
   card.createEl('p', {cls:'fjg-vault-answer-text',text:result.answer});
   if (!result.sources.length) return;
   const list = card.createEl('ol', {cls:'fjg-vault-answer-sources',attr:{'aria-label':'Sources'}});

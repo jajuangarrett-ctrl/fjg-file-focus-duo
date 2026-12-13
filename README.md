@@ -146,3 +146,7 @@ Focused browser regression: run `npm run test:browser:build`, serve this reposit
 ### Silent Talk to Vault
 
 Choose **Type a message** and switch **Speak replies** off to read replies without audio. The preference is shared with the other FJG Talk to Vault panels on this device. Typed sessions leave the microphone off unless you turn it on. On desktop, chat stays on the left and opened results appear on the right.
+
+## Compact Talk to Vault controls
+
+In Talk to Vault, use **Hide controls** to free chat space without ending the session or hiding the composer. **Show controls** brings back microphone, speech and session actions. **Copy answer** copies the displayed answer with numbered source names and quotes, without opening the sources.

@@ -7128,6 +7128,77 @@ class FileTreeAlternativePluginSettingsTab extends obsidian.PluginSettingTab {
     }
 }
 
+let sequence = 0;
+const prefix = Math.random().toString(36).slice(2, 8);
+/** Collapse only voice/session controls, never the conversation, composer or status. */
+function mountChatControls(root, statusClass, controlsClass, initialStatus) {
+    const bar = root.createDiv({ cls: "fjg-chat-control-bar" });
+    const status = bar.createEl("p", { cls: statusClass, text: initialStatus, attr: { role: "status", "aria-live": "polite" } });
+    const actions = bar.createDiv({ cls: "fjg-chat-control-actions" });
+    const id = `fjg-chat-controls-${prefix}-${++sequence}`;
+    const toggle = actions.createEl("button", { cls: "fjg-chat-control-toggle", text: "Hide controls",
+        attr: { type: "button", "aria-expanded": "true", "aria-controls": id, "data-ignore-swipe": "" } });
+    const controls = root.createDiv({ cls: controlsClass + " fjg-chat-control-panel",
+        attr: { id, role: "group", "aria-label": "Conversation controls" } });
+    toggle.addEventListener("click", () => {
+        controls.hidden = !controls.hidden;
+        toggle.setAttribute("aria-expanded", String(!controls.hidden));
+        toggle.setText(controls.hidden ? "Show controls" : "Hide controls");
+    });
+    return { status, controls, actions };
+}
+function formatCitedAnswer(answer, sources) {
+    return sources.length
+        ? answer + "\n\nSources\n" + sources.map(({ label, quote }, i) => `[${i + 1}] ${label}\n${quote}`).join("\n\n")
+        : answer;
+}
+/** Writes only after a user click, scoped to the document that owns the chat. */
+function mountCopyAnswer(parent, answer, sources) {
+    const button = parent.createEl("button", { cls: "fjg-chat-copy-answer", text: "Copy answer",
+        attr: { type: "button", "data-ignore-swipe": "" } });
+    const feedback = parent.createSpan({ cls: "fjg-chat-copy-feedback", attr: { role: "status", "aria-live": "polite" } });
+    button.addEventListener("click", () => __awaiter(this, void 0, void 0, function* () {
+        var _a, _b;
+        const text = formatCitedAnswer(answer, sources);
+        const document = button.ownerDocument;
+        const clipboard = (_b = (_a = document.defaultView) === null || _a === void 0 ? void 0 : _a.navigator) === null || _b === void 0 ? void 0 : _b.clipboard;
+        let copied = false;
+        if (clipboard === null || clipboard === void 0 ? void 0 : clipboard.writeText) {
+            try {
+                yield clipboard.writeText(text);
+                copied = true;
+            }
+            catch ( /* Try the embedded WebView fallback. */_c) { /* Try the embedded WebView fallback. */ }
+        }
+        if (!copied) {
+            const previous = document.activeElement;
+            const input = document.createElement("textarea");
+            input.value = text;
+            input.readOnly = true;
+            input.setAttribute("aria-label", "Answer with sources to copy");
+            input.className = "fjg-chat-copy-buffer";
+            document.body.appendChild(input);
+            try {
+                input.focus({ preventScroll: true });
+                input.select();
+                input.setSelectionRange(0, text.length);
+                copied = document.execCommand("copy");
+            }
+            catch ( /* Offer a selectable copy if clipboard access is blocked. */_d) { /* Offer a selectable copy if clipboard access is blocked. */ }
+            finally {
+                input.remove();
+                previous === null || previous === void 0 ? void 0 : previous.focus({ preventScroll: true });
+            }
+        }
+        feedback.setText(copied ? "Copied" : "Clipboard unavailable. Touch and hold the text below to copy.");
+        if (!copied && !parent.querySelector(".fjg-chat-manual-copy")) {
+            const manual = parent.createEl("textarea", { cls: "fjg-chat-manual-copy",
+                attr: { readonly: "", "aria-label": "Answer with sources to copy", rows: "4", "data-ignore-swipe": "" } });
+            manual.value = text;
+        }
+    }));
+}
+
 function mountVaultChatMode(root) {
     const box = root.createDiv({ cls: 'fjg-vault-chat-mode' });
     const buttons = box.createDiv({ cls: 'fjg-vault-chat-mode-buttons', attr: { role: 'group', 'aria-label': 'Talk to Vault mode' } });
@@ -7150,7 +7221,10 @@ function mountVaultChatMode(root) {
 }
 function appendVaultAnswer(parent, result, open, onError) {
     const card = parent.createEl('section', { cls: 'fjg-vault-answer-card' });
-    card.createEl('h3', { text: result.status === 'supported' ? 'Answer from your vault' : 'Not enough evidence' });
+    const head = card.createDiv({ cls: 'fjg-chat-answer-heading' });
+    head.createEl('h3', { text: result.status === 'supported' ? 'Answer from your vault' : 'Not enough evidence' });
+    if (result.answer.trim())
+        mountCopyAnswer(head, result.answer, result.sources.map(({ path, quote }) => ({ label: path, quote })));
     card.createEl('p', { cls: 'fjg-vault-answer-text', text: result.answer });
     if (!result.sources.length)
         return;
@@ -8463,10 +8537,10 @@ class VaultVoiceModal extends obsidian.Modal {
         root.createEl('p', { cls: 'fjgduo-vault-live-intro', text: 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
         root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Starting voice or sending text shares your messages, the vault name, selected paths and relevant note excerpts with OpenAI. Voice also sends microphone audio; starting with text keeps the microphone off. API charges may apply. ' + (((_a = this.plugin.settings.liveApiKey) === null || _a === void 0 ? void 0 : _a.trim()) ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
         this.chatMode = mountVaultChatMode(root);
-        this.status = root.createEl('p', { cls: 'fjgduo-vault-live-status', text: 'Microphone off — review the details before starting', attr: { role: 'status', 'aria-live': 'polite' } });
+        const { actions: chatActions, status, controls } = mountChatControls(root, 'fjgduo-vault-live-status', "fjgduo-vault-live-controls", 'Microphone off — review the details before starting');
+        this.status = status;
         this.inputStatus = root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Microphone off.', attr: { role: 'status', 'aria-live': 'polite', 'aria-label': 'Microphone input' } });
         this.coverage = root.createEl('p', { cls: 'fjgduo-vault-live-coverage', attr: { role: 'status' } });
-        const controls = root.createDiv({ cls: 'fjgduo-vault-live-controls' });
         this.startButton = controls.createEl('button', { text: this.startLabel(), cls: 'mod-cta' });
         this.startButton.addEventListener('click', () => void this.start());
         this.muteButton = controls.createEl('button', { text: 'Mute microphone', attr: { 'aria-pressed': 'false' } });
@@ -8477,7 +8551,7 @@ class VaultVoiceModal extends obsidian.Modal {
         this.endButton.addEventListener('click', () => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.end(); });
         this.expandButton = controls.createEl('button', { text: 'Expand conversation', cls: 'fjgduo-vault-live-expand' });
         this.expandButton.addEventListener('click', () => this.setCompact(false));
-        this.textToggle = controls.createEl('button', { text: 'Type a message', attr: { 'aria-expanded': 'false' } });
+        this.textToggle = chatActions.createEl('button', { text: 'Type a message', attr: { 'aria-expanded': 'false' } });
         const setTyping = (open) => {
             this.composer.hidden = !open;
             this.textToggle.setAttribute('aria-expanded', String(open));
@@ -9534,9 +9608,9 @@ class VaultVoicePanel {
         root.createEl('p', { cls: 'fjg-vault-live-intro', text: 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
         root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Starting voice or sending text shares your messages and relevant note excerpts with OpenAI. Typing keeps the microphone off unless you turn it on. API charges may apply. ' + (((_a = this.plugin.settings.liveApiKey) === null || _a === void 0 ? void 0 : _a.trim()) ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
         this.chatMode = mountVaultChatMode(root);
-        this.status = root.createEl('p', { cls: 'fjg-vault-live-status', text: 'Microphone off — press Start conversation', attr: { role: 'status', 'aria-live': 'polite' } });
+        const { actions: chatActions, status, controls } = mountChatControls(root, 'fjg-vault-live-status', "fjg-vault-live-controls", 'Microphone off — press Start conversation');
+        this.status = status;
         this.coverage = root.createEl('p', { cls: 'fjg-vault-live-coverage', attr: { role: 'status' } });
-        const controls = root.createDiv({ cls: 'fjg-vault-live-controls' });
         this.startButton = controls.createEl('button', { text: 'Start conversation', cls: 'mod-cta' });
         this.startButton.addEventListener('click', () => void this.start());
         this.muteButton = controls.createEl('button', { text: 'Mute microphone', attr: { 'aria-pressed': 'false' } });
@@ -9562,7 +9636,7 @@ class VaultVoicePanel {
         }
         this.audio = root.createEl('audio', { attr: { controls: '', autoplay: '', playsinline: '', 'aria-label': 'Assistant voice playback' } });
         this.stopSpokenReplies = mountSpokenReplies(controls.createEl('button', { text: 'Speak replies', type: 'button' }), this.audio, true);
-        const type = controls.createEl('button', { text: 'Type a message', type: 'button', attr: { 'aria-expanded': 'false' } });
+        const type = chatActions.createEl('button', { text: 'Type a message', type: 'button', attr: { 'aria-expanded': 'false' } });
         const composer = root.createEl('form', { cls: 'fjg-vault-live-composer' });
         composer.hidden = true;
         const label = composer.createEl('label', { text: 'Message to your vault assistant' });

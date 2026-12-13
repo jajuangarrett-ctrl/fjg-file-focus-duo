@@ -1,3 +1,4 @@
+import { mountChatControls } from "./chat-controls";
 import { getChatBackend } from "./backend-profile";
 import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
 import { mountSpokenReplies } from "./spoken-replies";
@@ -126,10 +127,10 @@ export class VaultVoiceModal extends Modal {
     root.createEl('p', { cls: 'fjgduo-vault-live-intro', text: 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
     root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Starting voice or sending text shares your messages, the vault name, selected paths and relevant note excerpts with OpenAI. Voice also sends microphone audio; starting with text keeps the microphone off. API charges may apply. ' + (this.plugin.settings.liveApiKey?.trim() ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
     this.chatMode = mountVaultChatMode(root);
-    this.status = root.createEl('p', { cls: 'fjgduo-vault-live-status', text: 'Microphone off — review the details before starting', attr: { role: 'status', 'aria-live': 'polite' } });
+    const { actions: chatActions, status, controls } = mountChatControls(root, 'fjgduo-vault-live-status', "fjgduo-vault-live-controls", 'Microphone off — review the details before starting');
+    this.status = status;
     this.inputStatus = root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Microphone off.', attr: { role: 'status', 'aria-live': 'polite', 'aria-label': 'Microphone input' } });
     this.coverage = root.createEl('p', { cls: 'fjgduo-vault-live-coverage', attr: { role: 'status' } });
-    const controls = root.createDiv({ cls: 'fjgduo-vault-live-controls' });
     this.startButton = controls.createEl('button', { text: this.startLabel(), cls: 'mod-cta' });
     this.startButton.addEventListener('click', () => void this.start());
     this.muteButton = controls.createEl('button', { text: 'Mute microphone', attr: { 'aria-pressed': 'false' } });
@@ -139,7 +140,7 @@ export class VaultVoiceModal extends Modal {
     this.endButton.disabled = true; this.endButton.addEventListener('click', () => this.session?.end());
     this.expandButton = controls.createEl('button', { text: 'Expand conversation', cls: 'fjgduo-vault-live-expand' });
     this.expandButton.addEventListener('click', () => this.setCompact(false));
-    this.textToggle = controls.createEl('button', { text: 'Type a message', attr: { 'aria-expanded': 'false' } });
+    this.textToggle = chatActions.createEl('button', { text: 'Type a message', attr: { 'aria-expanded': 'false' } });
     const setTyping = (open: boolean) => {
       this.composer.hidden = !open;
       this.textToggle.setAttribute('aria-expanded', String(open));
