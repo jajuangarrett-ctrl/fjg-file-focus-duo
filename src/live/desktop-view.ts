@@ -1,3 +1,4 @@
+import { getChatBackend } from "./backend-profile";
 import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
 import { mountSpokenReplies } from "./spoken-replies";
 import { objectiveCardFor, type OpenedVaultResult } from './objective-card';
@@ -131,6 +132,7 @@ class VaultVoicePanel {
       open: (path) => this.showNote(path)
     };
     const mode = this.chatMode.mode;
+    const backend = getChatBackend(this.plugin.settings, mode);
     let session: VaultLiveSession;
     const tools = new VaultLiveTools(port, () => !this.closed && session.active, (path, message) => {
       if (!this.closed) this.saved.createEl('p', { text: `${message}: ${path}` });
@@ -154,7 +156,7 @@ class VaultVoicePanel {
       const context = JSON.stringify({ vault: this.app.vault.getName(), local_date: new Date().toLocaleDateString('en-CA'),
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, selected_folder: this.voiceSelection.folder,
         selected_note: this.voiceSelection.note || this.app.workspace.getActiveFile()?.path || '', search_scope: 'Entire vault unless the user requests a folder' });
-      await session.start(key, this.plugin.settings.liveBackendModel, context, textOnly, mode);
+      await session.start(key, backend.model, context, textOnly, mode, backend.effort);
     } catch { session.dispose(); this.setState('error', 'Could not load the saved OpenAI key. Check File Focus Duo voice settings.'); }
   }
   private showResults(result: VaultSearchResult, request: VaultSearchRequest, session: VaultLiveSession, tools: VaultLiveTools): void {

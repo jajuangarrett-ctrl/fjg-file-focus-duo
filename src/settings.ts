@@ -1,3 +1,4 @@
+import { ASTRA_MODEL, effortLabel, normalizeEffort, REASONING_EFFORTS, type ReasoningEffort } from "./live/backend-profile";
 import FileTreeAlternativePlugin from './main';
 import { PluginSettingTab, Setting, App, Notice, Platform } from 'obsidian';
 import { LocalStorageHandler } from '@ozntel/local-storage-handler';
@@ -15,6 +16,9 @@ const DEFAULT_EXCLUDED_FOLDERS = ['AI Team/_codex_task_logs', 'Artifacts/Agent M
 export interface FileTreeAlternativePluginSettings {
     liveApiKey: string;
     liveBackendModel: string;
+    liveFindReasoning: ReasoningEffort;
+    liveAnswerModel: string;
+    liveAnswerReasoning: ReasoningEffort;
     openViewOnStart: boolean;
     mobilePerformanceMode: boolean;
     compactTextPhone: boolean;
@@ -65,7 +69,10 @@ export interface FileTreeAlternativePluginSettings {
 
 export const DEFAULT_SETTINGS: FileTreeAlternativePluginSettings = {
     liveApiKey: '',
-    liveBackendModel: 'gpt-5.6-terra',
+    liveBackendModel: ASTRA_MODEL,
+    liveFindReasoning: 'high',
+    liveAnswerModel: ASTRA_MODEL,
+    liveAnswerReasoning: 'high',
     openViewOnStart: true,
     mobilePerformanceMode: DEFAULT_MOBILE_PERFORMANCE_MODE,
     compactTextPhone: true,
@@ -205,10 +212,26 @@ export class FileTreeAlternativePluginSettingsTab extends PluginSettingTab {
             .addText((text) => { text.inputEl.type = 'password'; text.setValue(this.plugin.settings.liveApiKey).onChange(async (value) => {
                 this.plugin.settings.liveApiKey = value.trim(); await this.plugin.saveSettings();
             }); });
-        new Setting(containerEl).setName('Vault voice backend model').setDesc('GPT-Live-1 handles speech; this model searches and edits notes.')
-            .addText((text) => text.setValue(this.plugin.settings.liveBackendModel).onChange(async (value) => {
-                this.plugin.settings.liveBackendModel = value.trim() || 'gpt-5.6-terra'; await this.plugin.saveSettings();
-            }));
+        const profile = (title: string, modelKey: 'liveBackendModel' | 'liveAnswerModel',
+            effortKey: 'liveFindReasoning' | 'liveAnswerReasoning') => {
+            new Setting(containerEl).setName(`${title} model`)
+                .setDesc('Default: GPT-6.3 Astra. Use an API model your project can access. GPT-Live-1 still handles speech.')
+                .addText(text => text.setPlaceholder(ASTRA_MODEL).setValue(this.plugin.settings[modelKey]).onChange(async value => {
+                    this.plugin.settings[modelKey] = value.trim() || ASTRA_MODEL;
+                    await this.plugin.saveSettings();
+                }));
+            new Setting(containerEl).setName(`${title} reasoning effort`)
+                .setDesc('High is the default for thorough lookups. Higher effort can take longer and use more API tokens. Changes apply to the next conversation.')
+                .addDropdown(dropdown => {
+                    for (const effort of REASONING_EFFORTS) dropdown.addOption(effort, effortLabel(effort));
+                    dropdown.setValue(this.plugin.settings[effortKey]).onChange(async value => {
+                        this.plugin.settings[effortKey] = normalizeEffort(value);
+                        await this.plugin.saveSettings();
+                    });
+                });
+        };
+        profile('Find files', 'liveBackendModel', 'liveFindReasoning');
+        profile('Answer with sources', 'liveAnswerModel', 'liveAnswerReasoning');
 
         let lsh = new LocalStorageHandler({});
 

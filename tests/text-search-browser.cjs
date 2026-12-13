@@ -88,7 +88,7 @@ window.workspaceFixture=workspace;
 const manager={resolveVoiceObjective:file=>file.path==='Objectives/Review - Objective.md'?'review-id':undefined,
  showVoiceObjective:async(leaf,id)=>{leaf.view.file=null;leaf.objectiveId=id;}};
 const app={plugins:{getPlugin:id=>id==='fjg-task-manager'?manager:undefined},vault:{getName:()=>'Synthetic vault',getFiles:()=>files,getAbstractFileByPath:path=>files.find(f=>f.path===path),read:async f=>{window.reads++;return f.path.includes('Other')||f.path.includes('Objectives/')?'quiet winter':'summer program';}},workspace};
-const plugin={settings:{liveApiKey:'',liveBackendModel:'fixture'},resolveVoiceApiKey:async()=>{window.startOrder.push('key-read');window.keyCalls++;await new Promise(r=>setTimeout(r,40));return 'fixture-key';},revealFolderPath:async()=>{window.folderReveals++;}};
+const plugin={settings:{liveApiKey:'',liveBackendModel:'gpt-6.3-astra',liveFindReasoning:'high',liveAnswerModel:'gpt-6.3-astra',liveAnswerReasoning:'high'},resolveVoiceApiKey:async()=>{window.startOrder.push('key-read');window.keyCalls++;await new Promise(r=>setTimeout(r,40));return 'fixture-key';},revealFolderPath:async()=>{window.folderReveals++;}};
 window.openVoice=()=>{window.voice=new VaultVoiceModal(app,plugin,{folder:'Unrelated',note:''},()=>window.releases++);window.voice.openResponsive();};
 window.tool=(name,args)=>{const d='inject',id='inject'+(++eventId),ch=window.peer.channel;ch.event({type:'response.event',delegation_id:d,event:{type:'response.created',response:{id}}});
 ch.event({type:'response.event',delegation_id:d,event:{type:'response.output_item.done',item:{type:'function_call',call_id:id,name,arguments:JSON.stringify(args)}}});
@@ -410,6 +410,10 @@ window.openVoice();`;
     await input.fill('What does the winter note say?');
     await centerTap(send);
     await page.waitForFunction(()=>window.requestBody.session.delegation.responses.tools.some(t=>t.name==='publish_answer'));
+    assert.deepEqual(await page.evaluate(()=>{
+      const session=window.requestBody.session, backend=session.delegation.responses;
+      return {speech:session.model,model:backend.model,effort:backend.reasoning.effort};
+    }),{speech:'gpt-live-1',model:'gpt-6.3-astra',effort:'high'});
     assert.deepEqual(await page.evaluate(()=>window.requestBody.session.delegation.responses.tools.map(t=>t.name)),['search_vault','read_note','publish_answer']);
     assert.equal(await answerMode.isDisabled(),true);
     await page.waitForFunction(()=>window.peer.channel.sent.some(e=>e.item?.type==='function_call_output'));

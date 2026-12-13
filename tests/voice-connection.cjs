@@ -165,5 +165,21 @@ const vm = require('node:vm');
     const f=fixture(); await f.start(true); f.session.playbackBlocked=true; await f.started();
     assert.match(f.states.at(-1).message,/type your message.*Press play/); f.session.dispose();
   });
+  await check('Astra High reaches the actual Live delegation request in both modes without changing speech', async () => {
+    for (const mode of ['find','answer']) {
+      const f=fixture();
+      await f.session.start('fixture-only','gpt-6.3-astra','{}',true,mode,'high');
+      const session=f.requestBody.session;
+      assert.equal(session.model,'gpt-live-1');
+      const responses=session.delegation.responses;
+      assert.equal(responses.model,'gpt-6.3-astra');
+      assert.deepEqual(responses.reasoning,{effort:'high'});
+      assert.equal(responses.max_output_tokens,6000);
+      assert.equal(responses.tools.some(tool=>tool.name==='open_note'),mode==='find');
+      assert.equal(responses.tools.some(tool=>tool.name==='publish_answer'),mode==='answer');
+      assert.equal(f.micCalls,0);
+      f.session.dispose();
+    }
+  });
   console.log(`${passed} synthetic voice scenarios passed. No actual microphone, keys, vault content or network used.`);
 })().catch(error => {console.error(error); process.exitCode = 1;});

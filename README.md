@@ -1,3 +1,7 @@
+## Astra High for both Talk to Vault modes — 0.1.31
+
+**Find files** and **Answer with sources** default to GPT-6.3 Astra with High reasoning. In **Settings → FJG File Focus Duo**, each mode has a separate **model** and **reasoning effort** setting. The former stock Terra setting upgrades automatically; deliberate custom settings are kept. Changing a profile takes effect when you start the next conversation. GPT-Live-1 still handles speech. Higher effort can take longer and use more API tokens; the selected model must be available to your API project.
+
 ## Recover from an unavailable chat side pane — 0.1.30
 
 If Obsidian cannot place the mobile side pane during launch, the same chat opens in its standard sheet instead of leaving a partial launch. The left-sidebar and right-result layout still takes precedence when safe, and another launch is not blocked by a failed initialization. Nothing connects or turns on the microphone until Start or Send.

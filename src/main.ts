@@ -1,3 +1,4 @@
+import { migrateBackendProfiles } from "./live/backend-profile";
 import { rememberMobileFolderDocument } from 'utils/mobileFolderOpen';
 import { Plugin, App, EventRef, Modal, Setting, addIcon, TAbstractFile, TFile, TFolder, Notice, Platform, WorkspaceLeaf } from 'obsidian';
 import { FileTreeView } from './FileTreeView';
@@ -295,7 +296,7 @@ export default class FileTreeAlternativePlugin extends Plugin {
 
     async loadSettings() {
         const data = await this.loadData();
-        this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+        this.settings = Object.assign({}, DEFAULT_SETTINGS, data, migrateBackendProfiles(data));
         this.settings.focusMaxRecentFiles = Number.isFinite(this.settings.focusMaxRecentFiles)
             ? Math.max(1, this.settings.focusMaxRecentFiles)
             : DEFAULT_SETTINGS.focusMaxRecentFiles;
