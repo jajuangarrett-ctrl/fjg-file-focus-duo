@@ -189,9 +189,9 @@ export default function Tree(props: TreeProps) {
                             <input {...getInputProps()} />
 
                             <div className="fjgduo-folder-line">
-                                {expandable && <button className="fjgduo-icon-div" data-ignore-swipe="true" aria-label={`Expand or collapse ${props.folder.name}`} aria-expanded={open} onClick={e => {e.stopPropagation(); gesture.cancel(); toggle();}}>
+                                {expandable ? <button className="fjgduo-icon-div" data-ignore-swipe="true" aria-label={`Expand or collapse ${props.folder.name}`} aria-expanded={open} onClick={e => {e.stopPropagation(); gesture.cancel(); toggle();}}>
                                     <FaChevronRight className="fjgduo-expand-chevron" aria-hidden="true" />
-                                </button>}
+                                </button> : <span className="fjgduo-icon-div" aria-hidden="true" />}
 
                                 <div
                                     className={`fjgduo-folder-block${pending ? ' is-tap-pending' : ''}`}

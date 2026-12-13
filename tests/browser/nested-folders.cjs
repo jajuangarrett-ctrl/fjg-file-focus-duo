@@ -6,7 +6,7 @@ const {resolve} = require('node:path');
 (async () => {
     const browser = await chromium.launch({executablePath:process.env.DUO_BROWSER_BIN || undefined});
     try {
-        for (const width of [390, 867]) for (const lazy of [true, false]) {
+        for (const width of [264, 390, 867]) for (const lazy of [true, false]) {
             const page = await browser.newPage({viewport:{width:1000,height:780},hasTouch:true});
             const errors=[];
             page.on('pageerror', error=>errors.push(error.message));
@@ -26,6 +26,15 @@ const {resolve} = require('node:path');
             assert.equal(await page.locator('[data-path="Projects/Subfolder"]').count(),lazy?0:1,'lazy children are not mounted when collapsed');
             assert.equal(await row('Subfolder').isVisible(),false);
             assert.equal(await chevron('Archive').count(),0,'no expand control on a leaf');
+            const alignment = await page.evaluate(() => ['Projects', 'Archive', 'Sample pages'].map(path => {
+                const line = document.querySelector(`[data-path="${path}"] > .fjgduo-folder-line`);
+                const position = selector => line.querySelector(selector).getBoundingClientRect().left;
+                return { icon: position('.fjgduo-folder-glyph'), label: position('.fjgduo-folder-name') };
+            }));
+            assert.deepEqual(alignment[1], alignment[0], 'leaf and branch icons and names align');
+            assert.deepEqual(alignment[2], alignment[0], 'folder with files but no subfolders aligns with branch');
+            assert.equal(await row('Archive').evaluate(el => el.previousElementSibling.tagName), 'SPAN', 'empty space is not interactive');
+
             assert.equal(await chevron('Projects').getAttribute('aria-expanded',{timeout:1500}),'false','collapsed folder still exposes expand control');
             const rootTitle=await page.locator('.duo-back').getAttribute('title');
             await chevron('Projects').tap();
@@ -44,7 +53,7 @@ const {resolve} = require('node:path');
             await row('Subfolder').tap();
             await page.locator('.duo-file-column').getByRole('button',{name:'Open Child note',exact:true}).waitFor();
             assert.deepEqual(errors,[]);
-            console.log('PASS',width,'px',lazy?'lazy':'recursive','expand, collapse, select and browse nested folder');
+            console.log('PASS',width,'px',lazy?'lazy':'recursive','same-level alignment, expand, collapse and navigation');
             await page.close();
         }
     } finally {await browser.close();}

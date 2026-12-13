@@ -3131,8 +3131,8 @@ function Tree(props) {
                     (isFolderActive ? ' is-folder-active' : ''), "data-path": props.folder.path }),
                 React.createElement("input", Object.assign({}, getInputProps())),
                 React.createElement("div", { className: "fjgduo-folder-line" },
-                    expandable && React.createElement("button", { className: "fjgduo-icon-div", "data-ignore-swipe": "true", "aria-label": `Expand or collapse ${props.folder.name}`, "aria-expanded": open, onClick: e => { e.stopPropagation(); gesture.cancel(); toggle(); } },
-                        React.createElement(FaChevronRight, { className: "fjgduo-expand-chevron", "aria-hidden": "true" })),
+                    expandable ? React.createElement("button", { className: "fjgduo-icon-div", "data-ignore-swipe": "true", "aria-label": `Expand or collapse ${props.folder.name}`, "aria-expanded": open, onClick: e => { e.stopPropagation(); gesture.cancel(); toggle(); } },
+                        React.createElement(FaChevronRight, { className: "fjgduo-expand-chevron", "aria-hidden": "true" })) : React.createElement("span", { className: "fjgduo-icon-div", "aria-hidden": "true" }),
                     React.createElement("div", Object.assign({ className: `fjgduo-folder-block${pending ? ' is-tap-pending' : ''}`, "data-ignore-swipe": "true", role: "button", tabIndex: 0, "aria-label": `Open ${props.folder.name} folder`, title: "Tap to open; double-tap to go up one folder", onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
                             gesture.cancel();
