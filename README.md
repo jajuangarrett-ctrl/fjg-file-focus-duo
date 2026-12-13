@@ -1,3 +1,7 @@
+## Recover from an unavailable chat side pane — 0.1.30
+
+If Obsidian cannot place the mobile side pane during launch, the same chat opens in its standard sheet instead of leaving a partial launch. The left-sidebar and right-result layout still takes precedence when safe, and another launch is not blocked by a failed initialization. Nothing connects or turns on the microphone until Start or Send.
+
 ## Keep chat on the left when the sidebar is pinned — 0.1.29
 
 On a wide mobile layout where the left drawer and right reading pane are already side by side, Talk to Vault uses that left column without unpinning it. Search results and citations you tap open in the right workspace. **Hide Chat** or Close restores the original left drawer; hiding also keeps your conversation and draft. Compact layouts still use the chat sheet when there is not room for both.

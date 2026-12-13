@@ -16,6 +16,7 @@ export class VaultVoiceModal extends Modal {
   private restoreRequested = false;
   private stopViewport?: () => void;
   private stopWorkspaceViewport?: () => void;
+  private splitUnavailable = false;
   private workspaceHost?: HTMLElement;
   private workspaceWidth = 0;
   private splitPanel?: HTMLElement;
@@ -77,7 +78,8 @@ export class VaultVoiceModal extends Modal {
       // Prefer attaching the chat locally, with no modal/backdrop, at launch.
       // This works alongside any existing native note or an empty workspace.
       this.presentation = 'minimized';
-      this.watchWorkspace(true);
+      try { this.watchWorkspace(true); }
+      catch { this.recoverSplitLaunch(); }
       if (this.splitPanel) return;
     }
     this.open();
@@ -316,7 +318,8 @@ export class VaultVoiceModal extends Modal {
     if (this.presentation === 'split') { this.focusMobileChat(); return; }
     if (this.presentation !== 'minimized') return;
     this.manualNoteOnly = false;
-    if (this.isWideWorkspace()) { this.mountSplit(); return; }
+    try { if (this.isWideWorkspace()) { this.mountSplit(); if (this.splitPanel) return; } }
+    catch { this.recoverSplitLaunch(); }
     this.removeRestoreButton();
     this.shouldRestoreSelection = true;
     this.open();
@@ -339,8 +342,21 @@ export class VaultVoiceModal extends Modal {
     this.paintRestoreButton();
     if (focus) this.textToggle.focus({ preventScroll: true });
   }
+  /** Sidebar internals vary across Obsidian builds. A layout failure must not
+   * strand an initialized conversation or make the launcher unresponsive. */
+  private recoverSplitLaunch(): void {
+    this.splitUnavailable = true;
+    this.stopWorkspaceViewport?.();
+    this.stopWorkspaceViewport = undefined;
+    if (this.presentation === 'split') {
+      this.contentEl.append(this.chat, this.mobileResultsArea!);
+      this.presentation = 'minimized';
+    }
+    this.clearSplit();
+    this.restoreAudio();
+  }
   private watchWorkspace(collapseOverlayDrawers = false): void {
-    if (this.stopWorkspaceViewport) return;
+    if (this.stopWorkspaceViewport || this.splitUnavailable) return;
     const workspaceEl = this.app.workspace.containerEl;
     const root = workspaceEl?.querySelector<HTMLElement>(':scope > .workspace-split.mod-root') ??
       workspaceEl?.querySelector<HTMLElement>('.workspace-split.mod-root');
@@ -359,33 +375,43 @@ export class VaultVoiceModal extends Modal {
     this.stopWorkspaceViewport = followVoiceViewport(root, width => {
       this.workspaceWidth = width;
       if (this.closed) return;
-      const target = this.splitTarget();
-      if (this.presentation === 'split' && target?.location === this.splitLocation) this.sizeSplit(target);
-      if (this.presentation === 'split' && target?.location !== this.splitLocation) {
-        const focused = this.splitPanel?.contains(root.ownerDocument.activeElement)
-          ? root.ownerDocument.activeElement as HTMLElement : null;
-        this.unmountSplit();
-        if (target && !this.manualNoteOnly) {
-          this.mountSplit();
-          if (focused?.isConnected) focused.focus({ preventScroll: true });
-        } else if (focused) this.restoreChat();
-      } else if (!this.manualNoteOnly && this.isWideWorkspace()) {
-        if (this.presentation === 'minimized') this.mountSplit();
-        else if (this.presentation === 'shown') {
-          // The initial measurement can run inside Obsidian's native Modal.open().
-          queueMicrotask(() => {
-            if (!this.manualNoteOnly && this.isWideWorkspace()) this.minimizeMobile(true);
-          });
+      try {
+        const target = this.splitTarget();
+        if (this.presentation === 'split' && target?.location === this.splitLocation) this.sizeSplit(target);
+        if (this.presentation === 'split' && target?.location !== this.splitLocation) {
+          const focused = this.splitPanel?.contains(root.ownerDocument.activeElement)
+            ? root.ownerDocument.activeElement as HTMLElement : null;
+          this.unmountSplit();
+          if (target && !this.manualNoteOnly) {
+            this.mountSplit();
+            if (focused?.isConnected) focused.focus({ preventScroll: true });
+          } else if (focused) this.restoreChat();
+        } else if (!this.manualNoteOnly && this.isWideWorkspace()) {
+          if (this.presentation === 'minimized') this.mountSplit();
+          else if (this.presentation === 'shown') {
+            // The initial measurement can run inside Obsidian's native Modal.open().
+            queueMicrotask(() => {
+              if (!this.manualNoteOnly && this.isWideWorkspace()) this.minimizeMobile(true);
+            });
+          }
         }
+      } catch {
+        // During the synchronous first measurement, let openResponsive open
+        // the native sheet once. Later measurement failures restore the same chat.
+        if (!this.stopWorkspaceViewport) throw new Error('Initial chat placement unavailable.');
+        const wasShown = this.presentation === 'shown';
+        this.recoverSplitLaunch();
+        if (!wasShown && !this.manualNoteOnly) this.restoreChat();
       }
     }, true);
   }
   private pinnedDrawer(): { drawer: HTMLElement; bounds: NonNullable<ReturnType<typeof pinnedLeftVoiceBounds>> } | undefined {
     const root = this.workspaceHost;
     const left = this.app.workspace.leftSplit;
-    if (!root?.isConnected || !(left instanceof WorkspaceMobileDrawer) || left.collapsed) return;
-    const drawer = (left as WorkspaceMobileDrawer & { containerEl?: HTMLElement }).containerEl ??
-      this.app.workspace.containerEl.querySelector<HTMLElement>('.workspace-drawer.mod-left');
+    if (!root?.isConnected || left?.collapsed) return;
+    const drawerCandidate = (left as { containerEl?: HTMLElement } | undefined)?.containerEl;
+    const drawer = this.app.workspace.containerEl.querySelector<HTMLElement>('.workspace-drawer.mod-left') ??
+      (drawerCandidate?.classList?.contains('workspace-drawer') ? drawerCandidate : undefined);
     const win = root.ownerDocument.defaultView;
     if (!drawer?.isConnected || !win || drawer.contains(root)) return;
     const vv = win.visualViewport;
@@ -398,15 +424,23 @@ export class VaultVoiceModal extends Modal {
   }
   private splitTarget(): { location: 'root' } | { location: 'drawer'; pinned: NonNullable<ReturnType<VaultVoiceModal['pinnedDrawer']>> } | undefined {
     const host = this.workspaceHost;
-    if (!host?.isConnected || host.querySelector(':scope > .fjg-live-lane')) return;
+    if (this.splitUnavailable || !host?.isConnected || host.querySelector(':scope > .fjg-live-lane')) return;
     const pinned = this.pinnedDrawer();
     if (pinned) return { location: 'drawer', pinned };
     if (canSplitVoice(this.workspaceWidth, this.splitLocation === 'root')) return { location: 'root' };
   }
   private collapseNativeDrawers(): void {
     const { leftSplit, rightSplit } = this.app.workspace;
-    if (leftSplit instanceof WorkspaceMobileDrawer && !leftSplit.collapsed && !this.pinnedDrawer()) leftSplit.collapse();
-    if (rightSplit instanceof WorkspaceMobileDrawer && !rightSplit.collapsed) rightSplit.collapse();
+    const collapse = (drawer: unknown): void => {
+      if (!drawer || typeof WorkspaceMobileDrawer !== 'function' || !(drawer instanceof WorkspaceMobileDrawer) || drawer.collapsed) return;
+      // Showing or pinning a drawer is user-owned; if a platform refuses a
+      // collapse during transition, keep the chat usable in its current view.
+      try { drawer.collapse(); } catch { /* available geometry decides layout */ }
+    };
+    if (this.splitLocation !== 'drawer') {
+      try { if (!this.pinnedDrawer()) collapse(leftSplit); } catch { /* leave drawer untouched */ }
+    }
+    collapse(rightSplit);
   }
   private isWideWorkspace(): boolean { return !!this.splitTarget(); }
   private mountSplit(): void {
@@ -423,10 +457,10 @@ export class VaultVoiceModal extends Modal {
       drawer.inert = true;
     }
     const parent = target.location === 'drawer' ? host.ownerDocument.body : host;
-    const pane = this.splitPanel = parent.createEl('aside', {
-      cls: 'fjgduo-vault-live-split-pane fjgduo-vault-live-mobile-host' + (target.location === 'drawer' ? ' fjgduo-vault-live-pinned-drawer-pane' : ''),
-      attr: { 'aria-label': 'Talk to your vault' }
-    });
+    const pane = this.splitPanel = host.ownerDocument.createElement('aside');
+    pane.className = 'fjgduo-vault-live-split-pane fjgduo-vault-live-mobile-host' + (target.location === 'drawer' ? ' fjgduo-vault-live-pinned-drawer-pane' : '');
+    pane.setAttribute('aria-label', 'Talk to your vault');
+    parent.append(pane);
     this.sizeSplit(target);
     const header = pane.createDiv({ cls: 'fjgduo-vault-live-split-header' });
     header.createEl('h2', { cls: 'fjgduo-vault-live-split-title', text: 'Talk to your vault' });

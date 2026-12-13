@@ -482,7 +482,30 @@ window.openVoice();`;
     assert.equal(await input.inputValue(),'Draft is not discarded');
     await centerTap(pinned.getByRole('button',{name:'Close conversation',exact:true}));
     assert.equal(await page.locator('.workspace-drawer.mod-left').evaluate(el=>el.inert),false);
+    // A native drawer can reject geometry while transitioning. The same
+    // launcher must open a usable sheet instead of propagating the failure.
+    const counts=await page.evaluate(()=>{
+      const drawer=document.querySelector('.workspace-drawer.mod-left');
+      window.fixtureDrawerRect=drawer.getBoundingClientRect;
+      drawer.getBoundingClientRect=()=>{throw Error('Synthetic native drawer geometry unavailable');};
+      const counts={api:window.apiCalls,mic:window.micCalls};
+      window.openVoice();return counts;
+    });
+    await page.locator('.fjgduo-vault-live-modal').waitFor();
+    assert.equal(await pinned.count(),0);
+    assert.equal(await page.locator('.workspace-drawer.mod-left').evaluate(el=>el.inert),false);
+    await page.getByRole('button',{name:'Type a message',exact:true}).click();
+    await input.fill('Draft in fallback');
+    assert.equal(await input.inputValue(),'Draft in fallback');
+    assert.deepEqual(await page.evaluate(()=>({api:window.apiCalls,mic:window.micCalls})),counts);
+    await page.keyboard.press('Escape');await page.locator('.modal').waitFor({state:'detached'});
+    await page.evaluate(()=>{
+      document.querySelector('.workspace-drawer.mod-left').getBoundingClientRect=window.fixtureDrawerRect;
+      window.openVoice();
+    });
+    await pinned.waitFor();
+    await centerTap(pinned.getByRole('button',{name:'Close conversation',exact:true}));
     assert.deepEqual(errors,[]);
-    console.log('PASS: inline typed composer, no requests on open/toggle/empty submit, exact AI tool continuation, spoken transcript in same conversation, follow-up, keyboard input, busy duplicate block, mic opt-in only, end/restart, 320/390/670/844/1024/1200px layout and 44px buttons. Also passed: visual viewport keyboard, mobile inline search cancel and failed selection, note handoff to the full canvas, retained playback/connection, direct tool open and tab reuse, one-tap mute, restore, and desktop result modal. Typed null/omitted delegation IDs, tap-before-key startup, compact and wide keyboard hit testing, wide native note/menu hit testing, fold/draft continuity, initial active/empty wide launch, first selection while docked, sliding drawer settling and pinned narrower-root fallback passed. Read-only answer mode, rejected unverified evidence, exact clickable sources, and mode switch after End also passed. Pinned left-sidebar launch, right result, minimizing and restoring the sidebar draft passed. Synthetic API/audio only.');
+    console.log('PASS: inline typed composer, no requests on open/toggle/empty submit, exact AI tool continuation, spoken transcript in same conversation, follow-up, keyboard input, busy duplicate block, mic opt-in only, end/restart, 320/390/670/844/1024/1200px layout and 44px buttons. Also passed: visual viewport keyboard, mobile inline search cancel and failed selection, note handoff to the full canvas, retained playback/connection, direct tool open and tab reuse, one-tap mute, restore, and desktop result modal. Typed null/omitted delegation IDs, tap-before-key startup, compact and wide keyboard hit testing, wide native note/menu hit testing, fold/draft continuity, initial active/empty wide launch, first selection while docked, sliding drawer settling and pinned narrower-root fallback passed. Read-only answer mode, rejected unverified evidence, exact clickable sources, and mode switch after End also passed. Pinned left-sidebar launch, right result, minimizing and restoring the sidebar draft, geometry-failure fallback and clean retry passed. Synthetic API/audio only.');
   } finally { await browser.close(); }
 })().catch(error => {console.error(error);process.exitCode=1;});

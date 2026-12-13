@@ -48,8 +48,7 @@ export function followVoiceViewport(host: HTMLElement, onWidth: (width: number) 
   win.addEventListener('resize', schedule);
   visual?.addEventListener('resize', schedule);
   visual?.addEventListener('scroll', schedule);
-  measure();
-  return () => {
+  const stop = () => {
     if (frame) win.cancelAnimationFrame(frame);
     observer?.disconnect();
     motion?.disconnect();
@@ -63,6 +62,8 @@ export function followVoiceViewport(host: HTMLElement, onWidth: (width: number) 
     voiceViewportProperties.forEach(key => host.style.removeProperty(`--fjgduo-voice-${key}`));
     host.classList.remove('fjgduo-vault-live-keyboard');
   };
+  try { measure(); } catch (error) { stop(); throw error; }
+  return stop;
 }
 
 /** Size the modal container from the visual viewport itself, not from the

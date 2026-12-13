@@ -423,8 +423,16 @@ export default class FileTreeAlternativePlugin extends Plugin {
         if (this.voiceUnloading) return;
         if (!Platform.isMobile) { void this.openDesktopVaultVoice(selection); return; }
         if (this.vaultVoiceModal) { this.vaultVoiceModal.restoreChat(); return; }
-        this.vaultVoiceModal = new VaultVoiceModal(this.app, this, selection, () => { this.vaultVoiceModal = null; });
-        this.vaultVoiceModal.openResponsive();
+        const modal = new VaultVoiceModal(this.app, this, selection, () => {
+            if (this.vaultVoiceModal === modal) this.vaultVoiceModal = null;
+        });
+        this.vaultVoiceModal = modal;
+        try { modal.openResponsive(); }
+        catch {
+            try { modal.shutdown(); } catch { /* release the broken launch so the next tap can retry */ }
+            if (this.vaultVoiceModal === modal) this.vaultVoiceModal = null;
+            new Notice('Talk to Vault could not create its chat window. Close and reopen Obsidian and try again.');
+        }
     }
 
     private async openDesktopVaultVoice(selection: { folder: string; note: string }): Promise<void> {
