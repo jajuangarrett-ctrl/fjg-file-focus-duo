@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LiveToolLoop } from '../src/live/tool-loop.ts';
-import { canSplitVoice } from '../src/live/presentation.ts';
+import { canSplitVoice, pinnedLeftVoiceBounds } from '../src/live/presentation.ts';
 
 test('typed response IDs route null and omitted delegation events without assigning ambiguous tool items', async () => {
   const calls: string[] = [], outgoing: Record<string, any>[] = [];
@@ -40,4 +40,13 @@ test('wide voice layout follows pane width and stays stable near the cutoff', ()
     assert.equal(canSplitVoice(width, true), true);
   }
   assert.equal(canSplitVoice(720, false), true);
+});
+
+test('uses a genuinely adjacent pinned drawer without treating a slide-out overlay as a column', () => {
+  const rect = (left:number, right:number) => ({left, right, top:0, bottom:700} as DOMRect);
+  const wide = {left:0, top:0, width:844, height:610};
+  assert.deepEqual(pinnedLeftVoiceBounds(rect(340,844),rect(0,340),wide), {left:0, top:0, width:340, height:610});
+  assert.equal(pinnedLeftVoiceBounds(rect(340,1184),rect(0,340),wide),undefined);
+  assert.equal(pinnedLeftVoiceBounds(rect(540,810),rect(0,540),wide),undefined);
+  assert.equal(pinnedLeftVoiceBounds(rect(240,390),rect(0,240),{...wide,width:390}),undefined);
 });

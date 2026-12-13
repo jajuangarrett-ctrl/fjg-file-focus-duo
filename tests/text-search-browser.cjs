@@ -12,6 +12,7 @@ export class FileView { constructor(file){this.file=file;} }
 export class WorkspaceMobileDrawer {
  collapse(){
   window.drawerCollapses++;
+  if(this===window.workspaceFixture?.leftSplit)window.leftDrawerCollapses=(window.leftDrawerCollapses||0)+1;
   const root=document.querySelector('.workspace-split.mod-root');
   if(root.style.transform && !window.drawerAnimation){
     window.drawerAnimation=true;
@@ -437,7 +438,51 @@ window.openVoice();`;
     await centerTap(findMode);
     assert.equal(await findMode.getAttribute('aria-pressed'),'true');
     await centerTap(split.getByRole('button',{name:'Close conversation',exact:true}));
+    // A pinned left File Focus sidebar owns its width; use it for chat rather
+    // than treating the narrower right editor as a small standalone phone.
+    await page.setViewportSize({width:844,height:650});
+    const collapseBefore=await page.evaluate(()=>{
+      const ws=document.querySelector('.workspace');
+      const native=ws.createDiv({cls:'workspace-drawer mod-left'});
+      native.style.cssText='position:absolute;left:0;top:0;width:340px;height:100dvh;';
+      native.createEl('button',{text:'Pinned folder navigator'});
+      window.workspaceFixture.leftSplit.containerEl=native;
+      window.workspaceFixture.leftSplit.collapsed=false;
+      const root=document.querySelector('.workspace-split');
+      root.style.width='504px';root.style.marginLeft='340px';
+      const count=window.leftDrawerCollapses||0;
+      window.openVoice();
+      return count;
+    });
+    const pinned=page.locator('.fjgduo-vault-live-pinned-drawer-pane');
+    await pinned.waitFor();
+    assert.equal(await page.locator('.modal-container').count(),0);
+    assert.equal(await page.evaluate(()=>window.leftDrawerCollapses||0),collapseBefore);
+    assert.equal(await page.locator('.workspace-drawer.mod-left').evaluate(el=>el.inert),true);
+    const boundsFor=async()=>page.evaluate(()=>{
+      const chat=document.querySelector('.fjgduo-vault-live-pinned-drawer-pane').getBoundingClientRect(),
+            note=document.querySelector('#note').getBoundingClientRect();
+      return {left:chat.left,right:chat.right,note:note.left};
+    });
+    let dock=await boundsFor();
+    assert.ok(dock.left===0 && dock.right<=dock.note,JSON.stringify(dock));
+    await centerTap(pinned.getByRole('button',{name:'Type a message',exact:true}));
+    await input.fill('Find summer from the pinned sidebar');await centerTap(send);
+    await centerTap(pinned.getByRole('link',{name:'Open Notes/Summer 05.md',exact:true}));
+    assert.equal(await page.locator('#note-title').innerText(),'Notes/Summer 05.md');
+    await pinned.waitFor();
+    assert.equal(await page.evaluate(()=>window.leftDrawerCollapses||0),collapseBefore); // the left drawer remains pinned
+    dock=await boundsFor();
+    assert.ok(dock.right<=dock.note,JSON.stringify(dock));
+    await input.fill('Draft is not discarded');
+    await centerTap(pinned.getByRole('button',{name:'Show Note',exact:true}));
+    await pinned.waitFor({state:'detached'});
+    assert.equal(await page.locator('.workspace-drawer.mod-left').evaluate(el=>el.inert),false);
+    await centerTap(restore);await pinned.waitFor();
+    assert.equal(await input.inputValue(),'Draft is not discarded');
+    await centerTap(pinned.getByRole('button',{name:'Close conversation',exact:true}));
+    assert.equal(await page.locator('.workspace-drawer.mod-left').evaluate(el=>el.inert),false);
     assert.deepEqual(errors,[]);
-    console.log('PASS: inline typed composer, no requests on open/toggle/empty submit, exact AI tool continuation, spoken transcript in same conversation, follow-up, keyboard input, busy duplicate block, mic opt-in only, end/restart, 320/390/670/844/1024/1200px layout and 44px buttons. Also passed: visual viewport keyboard, mobile inline search cancel and failed selection, note handoff to the full canvas, retained playback/connection, direct tool open and tab reuse, one-tap mute, restore, and desktop result modal. Typed null/omitted delegation IDs, tap-before-key startup, compact and wide keyboard hit testing, wide native note/menu hit testing, fold/draft continuity, initial active/empty wide launch, first selection while docked, sliding drawer settling and pinned narrower-root fallback passed. Read-only answer mode, rejected unverified evidence, exact clickable sources, and mode switch after End also passed. Synthetic API/audio only.');
+    console.log('PASS: inline typed composer, no requests on open/toggle/empty submit, exact AI tool continuation, spoken transcript in same conversation, follow-up, keyboard input, busy duplicate block, mic opt-in only, end/restart, 320/390/670/844/1024/1200px layout and 44px buttons. Also passed: visual viewport keyboard, mobile inline search cancel and failed selection, note handoff to the full canvas, retained playback/connection, direct tool open and tab reuse, one-tap mute, restore, and desktop result modal. Typed null/omitted delegation IDs, tap-before-key startup, compact and wide keyboard hit testing, wide native note/menu hit testing, fold/draft continuity, initial active/empty wide launch, first selection while docked, sliding drawer settling and pinned narrower-root fallback passed. Read-only answer mode, rejected unverified evidence, exact clickable sources, and mode switch after End also passed. Pinned left-sidebar launch, right result, minimizing and restoring the sidebar draft passed. Synthetic API/audio only.');
   } finally { await browser.close(); }
 })().catch(error => {console.error(error);process.exitCode=1;});

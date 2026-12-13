@@ -8304,6 +8304,20 @@ function followModalViewport(host, onWidth) {
         host.classList.remove('fjgduo-vault-live-keyboard');
     };
 }
+/** An open overlay may translate the root but it does not consume layout
+ * width. Only dock inside a real adjacent, layout-consuming left drawer. */
+function pinnedLeftVoiceBounds(root, drawer, viewport) {
+    const viewportRight = viewport.left + viewport.width;
+    const left = Math.max(drawer.left, viewport.left);
+    const right = Math.min(drawer.right, root.left, viewportRight);
+    const top = Math.max(drawer.top, root.top, viewport.top);
+    const bottom = Math.min(drawer.bottom, root.bottom, viewport.top + viewport.height);
+    if (viewport.width < 680 || right - left < 244 || Math.min(root.right, viewportRight) - root.left < 285 ||
+        bottom - top < 110 || Math.abs(drawer.right - root.left) > 24 ||
+        root.right > viewportRight + 24 || drawer.left < viewport.left - 24)
+        return;
+    return { left, top, width: right - left, height: bottom - top };
+}
 
 class VaultVoiceModal extends obsidian.Modal {
     constructor(app, plugin, selection, release) {
@@ -8721,12 +8735,19 @@ class VaultVoiceModal extends obsidian.Modal {
             this.workspaceWidth = width;
             if (this.closed)
                 return;
-            if (this.isWideWorkspace())
-                this.sizeSplit();
-            if (this.presentation === 'split' && !this.isWideWorkspace()) {
-                const wasChatFocused = !!((_a = this.splitPanel) === null || _a === void 0 ? void 0 : _a.contains(root.ownerDocument.activeElement));
+            const target = this.splitTarget();
+            if (this.presentation === 'split' && (target === null || target === void 0 ? void 0 : target.location) === this.splitLocation)
+                this.sizeSplit(target);
+            if (this.presentation === 'split' && (target === null || target === void 0 ? void 0 : target.location) !== this.splitLocation) {
+                const focused = ((_a = this.splitPanel) === null || _a === void 0 ? void 0 : _a.contains(root.ownerDocument.activeElement))
+                    ? root.ownerDocument.activeElement : null;
                 this.unmountSplit();
-                if (wasChatFocused)
+                if (target && !this.manualNoteOnly) {
+                    this.mountSplit();
+                    if (focused === null || focused === void 0 ? void 0 : focused.isConnected)
+                        focused.focus({ preventScroll: true });
+                }
+                else if (focused)
                     this.restoreChat();
             }
             else if (!this.manualNoteOnly && this.isWideWorkspace()) {
@@ -8742,31 +8763,63 @@ class VaultVoiceModal extends obsidian.Modal {
             }
         }, true);
     }
+    pinnedDrawer() {
+        var _a, _b, _c, _d, _e, _f;
+        const root = this.workspaceHost;
+        const left = this.app.workspace.leftSplit;
+        if (!(root === null || root === void 0 ? void 0 : root.isConnected) || !(left instanceof obsidian.WorkspaceMobileDrawer) || left.collapsed)
+            return;
+        const drawer = (_a = left.containerEl) !== null && _a !== void 0 ? _a : this.app.workspace.containerEl.querySelector('.workspace-drawer.mod-left');
+        const win = root.ownerDocument.defaultView;
+        if (!(drawer === null || drawer === void 0 ? void 0 : drawer.isConnected) || !win || drawer.contains(root))
+            return;
+        const vv = win.visualViewport;
+        const nav = (_b = root.ownerDocument.querySelector('.mobile-navbar')) === null || _b === void 0 ? void 0 : _b.getBoundingClientRect();
+        const top = (_c = vv === null || vv === void 0 ? void 0 : vv.offsetTop) !== null && _c !== void 0 ? _c : 0;
+        const height = Math.min((_d = vv === null || vv === void 0 ? void 0 : vv.height) !== null && _d !== void 0 ? _d : win.innerHeight, nav && nav.height && nav.width && nav.top > top ? nav.top - top : Infinity);
+        const bounds = pinnedLeftVoiceBounds(root.getBoundingClientRect(), drawer.getBoundingClientRect(), { left: (_e = vv === null || vv === void 0 ? void 0 : vv.offsetLeft) !== null && _e !== void 0 ? _e : 0, top, width: (_f = vv === null || vv === void 0 ? void 0 : vv.width) !== null && _f !== void 0 ? _f : win.innerWidth, height });
+        return bounds && { drawer, bounds };
+    }
+    splitTarget() {
+        const host = this.workspaceHost;
+        if (!(host === null || host === void 0 ? void 0 : host.isConnected) || host.querySelector(':scope > .fjg-live-lane'))
+            return;
+        const pinned = this.pinnedDrawer();
+        if (pinned)
+            return { location: 'drawer', pinned };
+        if (canSplitVoice(this.workspaceWidth, this.splitLocation === 'root'))
+            return { location: 'root' };
+    }
     collapseNativeDrawers() {
         const { leftSplit, rightSplit } = this.app.workspace;
-        if (leftSplit instanceof obsidian.WorkspaceMobileDrawer && !leftSplit.collapsed)
+        if (leftSplit instanceof obsidian.WorkspaceMobileDrawer && !leftSplit.collapsed && !this.pinnedDrawer())
             leftSplit.collapse();
         if (rightSplit instanceof obsidian.WorkspaceMobileDrawer && !rightSplit.collapsed)
             rightSplit.collapse();
     }
-    isWideWorkspace() {
-        const host = this.workspaceHost;
-        return !!(host === null || host === void 0 ? void 0 : host.isConnected) && !host.querySelector(':scope > .fjg-live-lane') &&
-            canSplitVoice(this.workspaceWidth, this.presentation === 'split');
-    }
+    isWideWorkspace() { return !!this.splitTarget(); }
     mountSplit() {
         var _a;
-        const host = this.workspaceHost;
-        if (!host || this.presentation !== 'minimized' || !this.isWideWorkspace())
+        const host = this.workspaceHost, target = this.splitTarget();
+        if (!host || this.presentation !== 'minimized' || !target)
             return;
         this.pendingSplit = false;
         this.removeRestoreButton();
         this.presentation = 'split';
-        this.sizeSplit();
-        host.classList.add('fjgduo-vault-live-split-root');
-        const pane = this.splitPanel = host.createEl('aside', {
-            cls: 'fjgduo-vault-live-split-pane fjgduo-vault-live-mobile-host', attr: { 'aria-label': 'Talk to your vault' }
+        this.splitLocation = target.location;
+        if (target.location === 'root')
+            host.classList.add('fjgduo-vault-live-split-root');
+        else {
+            const drawer = target.pinned.drawer;
+            this.drawerInert = { drawer, oldValue: drawer.inert };
+            drawer.inert = true;
+        }
+        const parent = target.location === 'drawer' ? host.ownerDocument.body : host;
+        const pane = this.splitPanel = parent.createEl('aside', {
+            cls: 'fjgduo-vault-live-split-pane fjgduo-vault-live-mobile-host' + (target.location === 'drawer' ? ' fjgduo-vault-live-pinned-drawer-pane' : ''),
+            attr: { 'aria-label': 'Talk to your vault' }
         });
+        this.sizeSplit(target);
         const header = pane.createDiv({ cls: 'fjgduo-vault-live-split-header' });
         header.createEl('h2', { cls: 'fjgduo-vault-live-split-title', text: 'Talk to your vault' });
         const actions = header.createDiv({ cls: 'fjgduo-vault-live-split-actions' });
@@ -8790,18 +8843,36 @@ class VaultVoiceModal extends obsidian.Modal {
         this.presentation = 'minimized';
         this.showRestoreButton();
     }
-    sizeSplit() {
+    sizeSplit(target) {
         const host = this.workspaceHost;
-        if (!host)
+        if (!host || !target)
             return;
-        const size = `${Math.round(Math.max(288, Math.min(390, this.workspaceWidth * 0.42)))}px`;
-        if (host.style.getPropertyValue('--fjgduo-voice-pane-width') !== size)
-            host.style.setProperty('--fjgduo-voice-pane-width', size);
+        if (target.location === 'drawer') {
+            const pane = this.splitPanel;
+            if (!pane)
+                return;
+            for (const [key, value] of Object.entries(target.pinned.bounds)) {
+                const css = `--fjgduo-drawer-chat-${key}`, size = `${Math.round(value)}px`;
+                if (pane.style.getPropertyValue(css) !== size)
+                    pane.style.setProperty(css, size);
+            }
+            pane.classList.toggle('fjgduo-vault-live-keyboard', host.classList.contains('fjgduo-vault-live-keyboard'));
+        }
+        else {
+            const size = `${Math.round(Math.max(288, Math.min(390, this.workspaceWidth * 0.42)))}px`;
+            if (host.style.getPropertyValue('--fjgduo-voice-pane-width') !== size)
+                host.style.setProperty('--fjgduo-voice-pane-width', size);
+        }
     }
     clearSplit() {
         var _a, _b, _c;
         (_a = this.splitPanel) === null || _a === void 0 ? void 0 : _a.remove();
         this.splitPanel = undefined;
+        this.splitLocation = undefined;
+        if (this.drawerInert) {
+            this.drawerInert.drawer.inert = this.drawerInert.oldValue;
+            this.drawerInert = undefined;
+        }
         (_b = this.workspaceHost) === null || _b === void 0 ? void 0 : _b.classList.remove('fjgduo-vault-live-split-root');
         (_c = this.workspaceHost) === null || _c === void 0 ? void 0 : _c.style.removeProperty('--fjgduo-voice-pane-width');
     }

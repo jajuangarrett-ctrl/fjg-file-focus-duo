@@ -1,3 +1,7 @@
+## Keep chat on the left when the sidebar is pinned — 0.1.29
+
+On a wide mobile layout where the left drawer and right reading pane are already side by side, Talk to Vault uses that left column without unpinning it. Search results and citations you tap open in the right workspace. **Hide Chat** or Close restores the original left drawer; hiding also keeps your conversation and draft. Compact layouts still use the chat sheet when there is not room for both.
+
 ## Answer with sources — 0.1.28
 
 - Choose **Find files** (the default) for the existing search, file opening, and explicit edits, or **Answer with sources** for read-only answers without opening files automatically.

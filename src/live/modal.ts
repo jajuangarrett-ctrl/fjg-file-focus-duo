@@ -6,7 +6,7 @@ import type FileTreeAlternativePlugin from '../main';
 import { VaultLiveSession, type LiveState } from './session';
 import { VaultLiveTools, type VaultPort, type VaultSearchRequest } from './vault-tools';
 import { VaultSearchResultsContent, VaultSearchResultsModal } from './search-results';
-import { canSplitVoice, followModalViewport, followVoiceViewport, VOICE_SPLIT_MIN_WIDTH } from './presentation';
+import { canSplitVoice, followModalViewport, followVoiceViewport, pinnedLeftVoiceBounds, VOICE_SPLIT_MIN_WIDTH } from './presentation';
 
 export class VaultVoiceModal extends Modal {
   private session?: VaultLiveSession;
@@ -19,6 +19,8 @@ export class VaultVoiceModal extends Modal {
   private workspaceHost?: HTMLElement;
   private workspaceWidth = 0;
   private splitPanel?: HTMLElement;
+  private splitLocation?: 'root' | 'drawer';
+  private drawerInert?: { drawer: HTMLElement; oldValue: boolean };
   private manualNoteOnly = false;
   private pendingSplit = false;
   private restoreDock?: HTMLElement;
@@ -357,11 +359,16 @@ export class VaultVoiceModal extends Modal {
     this.stopWorkspaceViewport = followVoiceViewport(root, width => {
       this.workspaceWidth = width;
       if (this.closed) return;
-      if (this.isWideWorkspace()) this.sizeSplit();
-      if (this.presentation === 'split' && !this.isWideWorkspace()) {
-        const wasChatFocused = !!this.splitPanel?.contains(root.ownerDocument.activeElement);
+      const target = this.splitTarget();
+      if (this.presentation === 'split' && target?.location === this.splitLocation) this.sizeSplit(target);
+      if (this.presentation === 'split' && target?.location !== this.splitLocation) {
+        const focused = this.splitPanel?.contains(root.ownerDocument.activeElement)
+          ? root.ownerDocument.activeElement as HTMLElement : null;
         this.unmountSplit();
-        if (wasChatFocused) this.restoreChat();
+        if (target && !this.manualNoteOnly) {
+          this.mountSplit();
+          if (focused?.isConnected) focused.focus({ preventScroll: true });
+        } else if (focused) this.restoreChat();
       } else if (!this.manualNoteOnly && this.isWideWorkspace()) {
         if (this.presentation === 'minimized') this.mountSplit();
         else if (this.presentation === 'shown') {
@@ -373,27 +380,54 @@ export class VaultVoiceModal extends Modal {
       }
     }, true);
   }
+  private pinnedDrawer(): { drawer: HTMLElement; bounds: NonNullable<ReturnType<typeof pinnedLeftVoiceBounds>> } | undefined {
+    const root = this.workspaceHost;
+    const left = this.app.workspace.leftSplit;
+    if (!root?.isConnected || !(left instanceof WorkspaceMobileDrawer) || left.collapsed) return;
+    const drawer = (left as WorkspaceMobileDrawer & { containerEl?: HTMLElement }).containerEl ??
+      this.app.workspace.containerEl.querySelector<HTMLElement>('.workspace-drawer.mod-left');
+    const win = root.ownerDocument.defaultView;
+    if (!drawer?.isConnected || !win || drawer.contains(root)) return;
+    const vv = win.visualViewport;
+    const nav = root.ownerDocument.querySelector('.mobile-navbar')?.getBoundingClientRect();
+    const top = vv?.offsetTop ?? 0;
+    const height = Math.min(vv?.height ?? win.innerHeight, nav && nav.height && nav.width && nav.top > top ? nav.top - top : Infinity);
+    const bounds = pinnedLeftVoiceBounds(root.getBoundingClientRect(), drawer.getBoundingClientRect(),
+      {left: vv?.offsetLeft ?? 0, top, width: vv?.width ?? win.innerWidth, height});
+    return bounds && { drawer, bounds };
+  }
+  private splitTarget(): { location: 'root' } | { location: 'drawer'; pinned: NonNullable<ReturnType<VaultVoiceModal['pinnedDrawer']>> } | undefined {
+    const host = this.workspaceHost;
+    if (!host?.isConnected || host.querySelector(':scope > .fjg-live-lane')) return;
+    const pinned = this.pinnedDrawer();
+    if (pinned) return { location: 'drawer', pinned };
+    if (canSplitVoice(this.workspaceWidth, this.splitLocation === 'root')) return { location: 'root' };
+  }
   private collapseNativeDrawers(): void {
     const { leftSplit, rightSplit } = this.app.workspace;
-    if (leftSplit instanceof WorkspaceMobileDrawer && !leftSplit.collapsed) leftSplit.collapse();
+    if (leftSplit instanceof WorkspaceMobileDrawer && !leftSplit.collapsed && !this.pinnedDrawer()) leftSplit.collapse();
     if (rightSplit instanceof WorkspaceMobileDrawer && !rightSplit.collapsed) rightSplit.collapse();
   }
-  private isWideWorkspace(): boolean {
-    const host = this.workspaceHost;
-    return !!host?.isConnected && !host.querySelector(':scope > .fjg-live-lane') &&
-      canSplitVoice(this.workspaceWidth, this.presentation === 'split');
-  }
+  private isWideWorkspace(): boolean { return !!this.splitTarget(); }
   private mountSplit(): void {
-    const host = this.workspaceHost;
-    if (!host || this.presentation !== 'minimized' || !this.isWideWorkspace()) return;
+    const host = this.workspaceHost, target = this.splitTarget();
+    if (!host || this.presentation !== 'minimized' || !target) return;
     this.pendingSplit = false;
     this.removeRestoreButton();
     this.presentation = 'split';
-    this.sizeSplit();
-    host.classList.add('fjgduo-vault-live-split-root');
-    const pane = this.splitPanel = host.createEl('aside', {
-      cls: 'fjgduo-vault-live-split-pane fjgduo-vault-live-mobile-host', attr: { 'aria-label': 'Talk to your vault' }
+    this.splitLocation = target.location;
+    if (target.location === 'root') host.classList.add('fjgduo-vault-live-split-root');
+    else {
+      const drawer = target.pinned.drawer;
+      this.drawerInert = { drawer, oldValue: drawer.inert };
+      drawer.inert = true;
+    }
+    const parent = target.location === 'drawer' ? host.ownerDocument.body : host;
+    const pane = this.splitPanel = parent.createEl('aside', {
+      cls: 'fjgduo-vault-live-split-pane fjgduo-vault-live-mobile-host' + (target.location === 'drawer' ? ' fjgduo-vault-live-pinned-drawer-pane' : ''),
+      attr: { 'aria-label': 'Talk to your vault' }
     });
+    this.sizeSplit(target);
     const header = pane.createDiv({ cls: 'fjgduo-vault-live-split-header' });
     header.createEl('h2', { cls: 'fjgduo-vault-live-split-title', text: 'Talk to your vault' });
     const actions = header.createDiv({ cls: 'fjgduo-vault-live-split-actions' });
@@ -415,14 +449,28 @@ export class VaultVoiceModal extends Modal {
     this.presentation = 'minimized';
     this.showRestoreButton();
   }
-  private sizeSplit(): void {
+  private sizeSplit(target: ReturnType<VaultVoiceModal['splitTarget']>): void {
     const host = this.workspaceHost;
-    if (!host) return;
-    const size = `${Math.round(Math.max(288, Math.min(390, this.workspaceWidth * 0.42)))}px`;
-    if (host.style.getPropertyValue('--fjgduo-voice-pane-width') !== size) host.style.setProperty('--fjgduo-voice-pane-width', size);
+    if (!host || !target) return;
+    if (target.location === 'drawer') {
+      const pane = this.splitPanel;
+      if (!pane) return;
+      for (const [key, value] of Object.entries(target.pinned.bounds)) {
+        const css = `--fjgduo-drawer-chat-${key}`, size = `${Math.round(value)}px`;
+        if (pane.style.getPropertyValue(css) !== size) pane.style.setProperty(css, size);
+      }
+      pane.classList.toggle('fjgduo-vault-live-keyboard', host.classList.contains('fjgduo-vault-live-keyboard'));
+    } else {
+      const size = `${Math.round(Math.max(288, Math.min(390, this.workspaceWidth * 0.42)))}px`;
+      if (host.style.getPropertyValue('--fjgduo-voice-pane-width') !== size) host.style.setProperty('--fjgduo-voice-pane-width', size);
+    }
   }
   private clearSplit(): void {
-    this.splitPanel?.remove(); this.splitPanel = undefined;
+    this.splitPanel?.remove(); this.splitPanel = undefined; this.splitLocation = undefined;
+    if (this.drawerInert) {
+      this.drawerInert.drawer.inert = this.drawerInert.oldValue;
+      this.drawerInert = undefined;
+    }
     this.workspaceHost?.classList.remove('fjgduo-vault-live-split-root');
     this.workspaceHost?.style.removeProperty('--fjgduo-voice-pane-width');
   }

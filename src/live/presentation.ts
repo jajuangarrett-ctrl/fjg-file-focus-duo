@@ -100,3 +100,19 @@ export function followModalViewport(host: HTMLElement, onWidth: (width: number) 
     host.classList.remove('fjgduo-vault-live-keyboard');
   };
 }
+
+/** An open overlay may translate the root but it does not consume layout
+ * width. Only dock inside a real adjacent, layout-consuming left drawer. */
+export function pinnedLeftVoiceBounds(
+  root: DOMRect, drawer: DOMRect, viewport: {left: number; top: number; width: number; height: number}
+): {left: number; top: number; width: number; height: number} | undefined {
+  const viewportRight = viewport.left + viewport.width;
+  const left = Math.max(drawer.left, viewport.left);
+  const right = Math.min(drawer.right, root.left, viewportRight);
+  const top = Math.max(drawer.top, root.top, viewport.top);
+  const bottom = Math.min(drawer.bottom, root.bottom, viewport.top + viewport.height);
+  if (viewport.width < 680 || right - left < 244 || Math.min(root.right, viewportRight) - root.left < 285 ||
+      bottom - top < 110 || Math.abs(drawer.right - root.left) > 24 ||
+      root.right > viewportRight + 24 || drawer.left < viewport.left - 24) return;
+  return {left, top, width: right - left, height: bottom - top};
+}

@@ -1421,7 +1421,8 @@ body.is-phone .duo-navigator.duo-compact .fjgduo-expand-chevron { width:18px; he
     position: relative;
     padding-left: calc(var(--fjgduo-voice-pane-width, 304px) + var(--safe-area-inset-left, 0px));
 }
-.workspace-split.mod-root > .fjgduo-vault-live-split-pane {
+.workspace-split.mod-root > .fjgduo-vault-live-split-pane,
+body > .fjgduo-vault-live-pinned-drawer-pane {
     --fjgduo-voice-safe-end: 0px;
     --fjgduo-voice-safe-start: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
     --fjgduo-voice-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
@@ -1439,6 +1440,16 @@ body.is-phone .duo-navigator.duo-compact .fjgduo-expand-chevron { width:18px; he
     border-right: 1px solid var(--background-modifier-border, #dddddd);
     background: var(--background-primary);
 }
+body > .fjgduo-vault-live-pinned-drawer-pane {
+    position: fixed;
+    inset: auto;
+    left: var(--fjgduo-drawer-chat-left);
+    top: var(--fjgduo-drawer-chat-top);
+    width: var(--fjgduo-drawer-chat-width);
+    height: var(--fjgduo-drawer-chat-height);
+    z-index: var(--layer-popover, 30);
+}
+.fjgduo-vault-live-pinned-drawer-pane.fjgduo-vault-live-keyboard { --fjgduo-voice-safe-bottom: 0px; }
 .fjgduo-vault-live-keyboard .fjgduo-vault-live-split-pane { --fjgduo-voice-safe-bottom: 0px; }
 .fjgduo-vault-live-split-header {
     display: flex;
