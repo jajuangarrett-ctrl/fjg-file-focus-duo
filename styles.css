@@ -1504,3 +1504,48 @@ body:has(> .menu:not([hidden]):not(.is-hidden)) .fjgduo-vault-live-restore-dock 
 .fjg-vault-live-composer[hidden] { display: none !important; }
 .fjg-vault-live-composer textarea { display: block; width: 100%; margin: .25rem 0; resize: vertical; }
 .fjg-vault-live-modal audio[hidden], .fjg-vault-live-pane audio[hidden] { display: none !important; }
+
+.fjg-vault-chat-mode {
+  margin: 0 0 var(--size-4-2, 8px);
+}
+.fjg-vault-chat-mode-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fjg-vault-chat-mode-buttons button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.is-mobile .fjg-vault-chat-mode-buttons button,
+.is-mobile .fjg-vault-answer-sources button {
+  min-height: 44px;
+}
+.fjg-vault-chat-mode-buttons button[aria-pressed="true"] {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.fjg-vault-chat-mode-help {
+  margin: 4px 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small, 13px);
+}
+.fjg-vault-answer-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  padding: 10px;
+  margin: 8px 0;
+  background: var(--background-secondary);
+  overflow-wrap: anywhere;
+}
+.fjg-vault-answer-card h3 { margin: 0; font-size: var(--font-ui-medium, 15px); }
+.fjg-vault-answer-text { white-space: pre-wrap; }
+.fjg-vault-answer-sources { padding-inline-start: 1.3em; }
+.fjg-vault-answer-sources button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.fjg-vault-answer-sources blockquote {
+  margin: 4px 0 10px;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--background-modifier-border);
+  color: var(--text-muted);
+}

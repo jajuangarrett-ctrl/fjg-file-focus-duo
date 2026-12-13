@@ -1,3 +1,9 @@
+## Answer with sources — 0.1.28
+
+- Choose **Find files** (the default) for the existing search, file opening, and explicit edits, or **Answer with sources** for read-only answers without opening files automatically.
+- The answer panel links to the exact notes and shows quotes from the text read for that question. It reports insufficient evidence instead of publishing an unsupported answer. Binary attachments can be found by filename, not read as answer sources.
+- The choice applies to voice and typed messages. End the active conversation to switch modes. Vault Control Center uses these same controls when it opens the Duo chat. The existing OpenAI key, data disclosure, and explicit Start/Send requirement do not change.
+
 ## Talk to Vault typing on iPhone Duo — 0.1.27
 
 - The mobile chat uses the Objective Manager-style Hide / message / Send row beneath a scrollable conversation.

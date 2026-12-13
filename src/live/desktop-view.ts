@@ -1,3 +1,4 @@
+import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
 import { mountSpokenReplies } from "./spoken-replies";
 import { objectiveCardFor, type OpenedVaultResult } from './objective-card';
 import { ItemView, Modal, TFile, type App, type WorkspaceLeaf } from 'obsidian';
@@ -14,6 +15,8 @@ class VaultVoicePanel {
   private status!: HTMLElement;
   private coverage!: HTMLElement;
   private transcript!: HTMLElement;
+  private chatMode!: ReturnType<typeof mountVaultChatMode>;
+  private answers!: HTMLElement;
   private saved!: HTMLElement;
   private sources!: HTMLElement;
   private stopSpokenReplies?: () => void;
@@ -38,8 +41,9 @@ class VaultVoicePanel {
     private collapse?: (compact: boolean) => void) {}
 
   mount(root: HTMLElement): void {
-    root.createEl('p', { cls: 'fjg-vault-live-intro', text: 'Ask about your notes, capture a thought, or say what to update. Clear edits save immediately.' });
+    root.createEl('p', { cls: 'fjg-vault-live-intro', text: 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
     root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Starting voice or sending text shares your messages and relevant note excerpts with OpenAI. Typing keeps the microphone off unless you turn it on. API charges may apply. ' + (this.plugin.settings.liveApiKey?.trim() ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
+    this.chatMode = mountVaultChatMode(root);
     this.status = root.createEl('p', { cls: 'fjg-vault-live-status', text: 'Microphone off — press Start conversation', attr: { role: 'status', 'aria-live': 'polite' } });
     this.coverage = root.createEl('p', { cls: 'fjg-vault-live-coverage', attr: { role: 'status' } });
     const controls = root.createDiv({ cls: 'fjg-vault-live-controls' });
@@ -82,6 +86,7 @@ class VaultVoicePanel {
     this.transcript = root.createDiv({ cls: 'fjg-vault-live-transcript', attr: { role: 'log', 'aria-label': 'Conversation', 'aria-live': 'polite' } });
     this.transcript.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Try: “Find my notes about summer planning” or “Add this thought to my meeting note.”' });
     if (!this.collapse) this.resultsHost = root.createDiv({ cls: 'fjg-vault-live-inline-results' });
+    this.answers = root.createDiv({ cls: 'fjg-vault-answer-history', attr: { role: 'log', 'aria-label': 'Answers with sources' } });
     this.sources = root.createDiv({ cls: 'fjg-vault-live-sources', attr: { 'aria-label': 'Source notes' } });
     this.saved = root.createDiv({ cls: 'fjg-vault-live-saved', attr: { role: 'log', 'aria-label': 'Saved changes', 'aria-live': 'polite' } });
   }
@@ -125,19 +130,20 @@ class VaultVoicePanel {
       exists: (path) => !!this.app.vault.getAbstractFileByPath(path),
       open: (path) => this.showNote(path)
     };
+    const mode = this.chatMode.mode;
     let session: VaultLiveSession;
     const tools = new VaultLiveTools(port, () => !this.closed && session.active, (path, message) => {
       if (!this.closed) this.saved.createEl('p', { text: `${message}: ${path}` });
     }, (path) => this.addSource(path), (result, request) => {
       if (this.closed) return;
       this.coverage.setText(result.coverage);
-      this.showResults(result, request, session, tools);
-
-    });
+      if (mode === "find") this.showResults(result, request, session, tools);
+    }, mode, result => this.addAnswer(result));
     session = new VaultLiveSession(this.audio, {
       state: (state, message) => this.setState(state, message),
       busy: busy => { this.backendBusy = busy; if (!this.closed) this.refreshSend(); },
       transcript: (speaker, delta) => this.addTranscript(speaker, delta),
+      newQuestion: () => tools.beginQuestion(),
       execute: (name, args) => tools.execute(name, args)
     });
     this.session = session; this.setState('connecting', textOnly ? 'Connecting for typed messages… Microphone off.' : 'Connecting… Please wait before speaking.');
@@ -148,7 +154,7 @@ class VaultVoicePanel {
       const context = JSON.stringify({ vault: this.app.vault.getName(), local_date: new Date().toLocaleDateString('en-CA'),
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, selected_folder: this.voiceSelection.folder,
         selected_note: this.voiceSelection.note || this.app.workspace.getActiveFile()?.path || '', search_scope: 'Entire vault unless the user requests a folder' });
-      await session.start(key, this.plugin.settings.liveBackendModel, context, textOnly);
+      await session.start(key, this.plugin.settings.liveBackendModel, context, textOnly, mode);
     } catch { session.dispose(); this.setState('error', 'Could not load the saved OpenAI key. Check File Focus Duo voice settings.'); }
   }
   private showResults(result: VaultSearchResult, request: VaultSearchRequest, session: VaultLiveSession, tools: VaultLiveTools): void {
@@ -177,6 +183,7 @@ class VaultVoicePanel {
   }
   private setState(state: LiveState, message: string): void {
     if (this.closed) return;
+    this.chatMode.lock(['connecting', 'connected', 'ending'].includes(state));
     this.status.setText(message); this.status.dataset.state = state;
     this.startButton.setText(state === "connecting" ? "Connecting…" : state === "connected" ? "Conversation active" : "Start conversation");
     this.status.setAttribute("aria-busy", String(state === "connecting"));
@@ -188,6 +195,13 @@ class VaultVoicePanel {
     }
     if (state === 'error' || state === 'ended') { this.pendingText = ''; this.backendBusy = false; }
     this.refreshSend();
+  }
+  private addAnswer(result: import('./vault-tools').VaultAnswer): void {
+    if (this.closed) return;
+    appendVaultAnswer(this.answers, result,
+      path => this.showNote(path).then(() => this.session?.selectedNote(path)),
+      () => this.status.setText('The cited note could not be opened.'));
+    while (this.answers.childElementCount > 12) this.answers.firstElementChild?.remove();
   }
   private addSource(path: string): void {
     if (this.closed || this.sourcePaths.has(path)) return;

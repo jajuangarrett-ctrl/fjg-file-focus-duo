@@ -1,3 +1,4 @@
+import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
 import { mountSpokenReplies } from "./spoken-replies";
 import { OBJECTIVE_CARD_VIEW, objectiveCardFor, type OpenedVaultResult } from './objective-card';
 import { FileView, Modal, Platform, TFile, WorkspaceMobileDrawer, setIcon, type App } from 'obsidian';
@@ -38,6 +39,8 @@ export class VaultVoiceModal extends Modal {
   private inputStatus!: HTMLElement;
   private coverage!: HTMLElement;
   private transcript!: HTMLElement;
+  private chatMode!: ReturnType<typeof mountVaultChatMode>;
+  private answers!: HTMLElement;
   private saved!: HTMLElement;
   private sources!: HTMLElement;
   private stopSpokenReplies?: () => void;
@@ -115,8 +118,9 @@ export class VaultVoiceModal extends Modal {
       this.backToChat.addEventListener('click', () => this.closeMobileResults(true));
       this.mobileResultsBody = this.mobileResultsArea.createDiv({ cls: 'fjgduo-vault-live-results-body' });
     }
-    root.createEl('p', { cls: 'fjgduo-vault-live-intro', text: 'Ask about your notes, capture a thought, or say what to update. Clear edits save immediately.' });
+    root.createEl('p', { cls: 'fjgduo-vault-live-intro', text: 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
     root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Starting voice or sending text shares your messages, the vault name, selected paths and relevant note excerpts with OpenAI. Voice also sends microphone audio; starting with text keeps the microphone off. API charges may apply. ' + (this.plugin.settings.liveApiKey?.trim() ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
+    this.chatMode = mountVaultChatMode(root);
     this.status = root.createEl('p', { cls: 'fjgduo-vault-live-status', text: 'Microphone off — review the details before starting', attr: { role: 'status', 'aria-live': 'polite' } });
     this.inputStatus = root.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Microphone off.', attr: { role: 'status', 'aria-live': 'polite', 'aria-label': 'Microphone input' } });
     this.coverage = root.createEl('p', { cls: 'fjgduo-vault-live-coverage', attr: { role: 'status' } });
@@ -167,6 +171,7 @@ export class VaultVoiceModal extends Modal {
     this.audio.before(this.audioAnchor);
     this.transcript = root.createDiv({ cls: 'fjgduo-vault-live-transcript', attr: { role: 'log', 'aria-label': 'Conversation', 'aria-live': 'polite' } });
     this.transcript.createEl('p', { cls: 'fjgduo-vault-live-caption', text: 'Try: “Find my notes about summer planning” or “Add this thought to my meeting note.”' });
+    this.answers = root.createDiv({ cls: 'fjg-vault-answer-history', attr: { role: 'log', 'aria-label': 'Answers with sources' } });
     this.sources = root.createDiv({ cls: 'fjgduo-vault-live-sources', attr: { 'aria-label': 'Source notes' } });
     this.saved = root.createDiv({ cls: 'fjgduo-vault-live-saved', attr: { role: 'log', 'aria-label': 'Saved changes', 'aria-live': 'polite' } });
   }
@@ -209,12 +214,14 @@ export class VaultVoiceModal extends Modal {
       exists: (path) => !!this.app.vault.getAbstractFileByPath(path),
       open: (path) => this.showNote(path)
     };
+    const mode = this.chatMode.mode;
     let session: VaultLiveSession;
     const tools = new VaultLiveTools(port, () => !this.closed && session.active, (path, message) => {
       if (!this.closed) this.saved.createEl('p', { text: `${message}: ${path}` });
     }, (path) => this.addSource(path), (result, request) => {
       if (this.closed) return;
       this.coverage.setText(result.coverage);
+      if (mode === "answer") return;
       if (this.mobileResults) { this.mobileResults.update(result, request); return; }
       if (this.resultsModal) { this.resultsModal.update(result, request); return; }
       if (result.matches.length < 2) return;
@@ -234,7 +241,7 @@ export class VaultVoiceModal extends Modal {
       }
       this.resultsModal = new VaultSearchResultsModal(this.app, result, request, choose, more, () => { this.resultsModal = undefined; });
       this.resultsModal.open();
-    });
+    }, mode, result => this.addAnswer(result));
     session = new VaultLiveSession(this.audio, {
       state: (state, message) => this.setState(state, message),
       busy: busy => {
@@ -248,6 +255,7 @@ export class VaultVoiceModal extends Modal {
       },
       inputStatus: message => { if (!this.closed) this.inputStatus.setText(message); },
       transcript: (speaker, delta) => this.addTranscript(speaker, delta),
+      newQuestion: () => tools.beginQuestion(),
       execute: (name, args) => tools.execute(name, args)
     });
     this.session = session; this.setState('connecting', textOnly ? 'Connecting for typed messages… Microphone off.' : 'Connecting… Please wait before speaking.');
@@ -258,7 +266,7 @@ export class VaultVoiceModal extends Modal {
       const context = JSON.stringify({ vault: this.app.vault.getName(), local_date: new Date().toLocaleDateString('en-CA'),
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, selected_folder: this.voiceSelection.folder,
         selected_note: this.voiceSelection.note || this.app.workspace.getActiveFile()?.path || '', search_scope: 'Entire vault unless the user requests a folder' });
-      await session.start(key, this.plugin.settings.liveBackendModel, context, textOnly);
+      await session.start(key, this.plugin.settings.liveBackendModel, context, textOnly, mode);
     } catch { session.dispose(); this.setState('error', 'Could not read the saved key. Check the Vault voice API key in File Focus Duo settings; no connection was made.'); }
   }
   close(): void {
@@ -502,6 +510,7 @@ export class VaultVoiceModal extends Modal {
   private setState(state: LiveState, message: string): void {
     if (this.closed) return;
     if (state === 'connected') this.connectedMessage = message;
+    this.chatMode.lock(['connecting', 'connected', 'ending'].includes(state));
     this.status.setText(message); this.status.dataset.state = state;
     this.startButton.setText(state === "connecting" ? "Connecting…" : state === "connected" ? (this.session?.isTextOnly ? 'Turn on microphone' : 'Conversation active') : this.startLabel());
     this.status.setAttribute("aria-busy", String(state === "connecting"));
@@ -515,6 +524,13 @@ export class VaultVoiceModal extends Modal {
     if (['error', 'ended'].includes(state)) { this.pendingText = ''; this.backendBusy = false; this.awaitingTextReply = false; }
     this.refreshSend();
     this.paintRestoreButton();
+  }
+  private addAnswer(result: import('./vault-tools').VaultAnswer): void {
+    if (this.closed) return;
+    appendVaultAnswer(this.answers, result,
+      path => this.showNote(path).then(() => this.session?.selectedNote(path)),
+      () => this.status.setText('The cited note could not be opened.'));
+    while (this.answers.childElementCount > 12) this.answers.firstElementChild?.remove();
   }
   private addSource(path: string): void {
     if (this.closed || this.sourcePaths.has(path)) return;

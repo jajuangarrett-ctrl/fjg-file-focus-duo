@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canRead, editBody, noteRevision, vaultPath, VaultLiveTools, type VaultPort } from '../src/live/vault-tools.ts';
+import { canRead, editBody, noteRevision, vaultPath, VaultLiveTools, type VaultPort, type VaultAnswer, type VaultChatMode } from '../src/live/vault-tools.ts';
 
-function fixture(initial: Record<string, string> = {}) {
+function fixture(initial: Record<string, string> = {}, mode: VaultChatMode = "find") {
   const files = new Map(Object.entries(initial));
   let active = true;
-  const changes: string[] = []; const sources: string[] = [];
+  const changes: string[] = []; const sources: string[] = []; const answers: VaultAnswer[] = [];
   const port: VaultPort = {
     files: () => [...files].map(([path, text]) => ({ path, size: text.length })),
     read: async (path) => { if (!files.has(path)) throw Error('Missing'); return files.get(path)!; },
@@ -14,9 +14,9 @@ function fixture(initial: Record<string, string> = {}) {
     exists: (path) => files.has(path) || ['Notes', 'Other'].includes(path),
     open: async () => {}
   };
-  const tools = new VaultLiveTools(port, () => active, (path) => changes.push(path), (path) => sources.push(path));
+  const tools = new VaultLiveTools(port, () => active, (path) => changes.push(path), (path) => sources.push(path), undefined, mode, value => answers.push(value));
   const call = (name: string, args: unknown) => tools.execute(name, JSON.stringify(args));
-  return { files, port, tools, call, changes, sources, stop: () => { active = false; } };
+  return { files, port, tools, call, changes, sources, answers, stop: () => { active = false; } };
 }
 
 test('vault search covers folders, returns exact source paths and excludes hidden configuration and credentials', async () => {
@@ -86,4 +86,32 @@ test('ranked search scans beyond early matches, respects deep scope and reports 
  assert.equal(scoped.matches.length,1);assert.equal(scoped.skipped_this_page,1);assert.match(scoped.coverage,/Z\/Deep/);
  const page=await f.call('search_vault',{query:'budget',folder:'Early',mode:'contents',offset:440}) as any;
  assert.equal(page.matches.length,10);assert.equal(page.next_offset,null);assert.equal(page.scanned_files,450);
+});
+
+test('answer mode only cites exact quote, source path, and offset actually read', async () => {
+  const path = 'Notes/Budget.md';
+  const real = 'The requested allocation was $10,000.';
+  const f = fixture({[path]: '# Budget\n'+real, 'Accounts/Admin Login.md': 'Secret amount'}, 'answer');
+  const request = {status:'supported',answer:'The request was $10,000 [1].',sources:[{path,offset:0,quote:real}]};
+  await f.call('search_vault', {query:'allocation',folder:'',mode:'contents',offset:0});
+  await assert.rejects(f.call('publish_answer',request), /not verified/);
+  await f.call('read_note',{path,offset:0});
+  await assert.rejects(f.call('publish_answer',{...request,sources:[{path,offset:10,quote:real}]}), /not verified/);
+  await assert.rejects(f.call('publish_answer',{...request,sources:[{path,offset:0,quote:'The amount was $20,000.'}]}), /not verified/);
+  await f.call('publish_answer',request);
+  assert.deepEqual(f.answers,[request]);
+  f.tools.beginQuestion();
+  await assert.rejects(f.call("publish_answer",request), /not verified/);
+  assert.deepEqual(f.sources,[]); // only published answer cites; no automatic navigation
+  await assert.rejects(f.call('read_note',{path:'Accounts/Admin Login.md',offset:0}), /outside answer mode/);
+});
+test('answer mode denies mutations and auto-open, and handles insufficient evidence without a guess', async () => {
+  const f = fixture({'Notes/Plan.md':'Plan'}, 'answer');
+  for (const name of ['open_note','edit_note','create_note']) {
+    await assert.rejects(f.call(name,{path:'Notes/Plan.md'}), /read-only/);
+  }
+  await assert.rejects(f.call('publish_answer',{status:'supported',answer:'A guess',sources:[]}),/cite an exact quote/);
+  await f.call('publish_answer',{status:'insufficient',answer:'Maybe ten',sources:[]});
+  assert.match(f.answers[0].answer,/couldn’t verify/);
+  assert.deepEqual(f.changes,[]);
 });

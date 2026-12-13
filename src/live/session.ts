@@ -1,21 +1,24 @@
 import { Platform, requestUrl } from "obsidian";
 import { LiveToolLoop } from "./tool-loop";
 import { voiceFailure } from "./failure";
-import { backendInstructions, LIVE_INSTRUCTIONS, LIVE_TOOLS } from "./vault-tools";
+import type { VaultChatMode } from "./vault-tools";
+import { ANSWER_INSTRUCTIONS, ANSWER_TOOLS, answerBackendInstructions, backendInstructions, LIVE_INSTRUCTIONS, LIVE_TOOLS } from "./vault-tools";
 
 export type LiveState = "idle" | "connecting" | "connected" | "ending" | "ended" | "error";
 export interface LiveCallbacks {
   state: (state: LiveState, message: string) => void;
   inputStatus?: (message: string) => void;
   busy?: (busy: boolean) => void;
+  newQuestion?: () => void;
   transcript: (speaker: "You" | "Assistant", delta: string) => void;
   execute: (name: string, args: string, id: string) => Promise<unknown>;
 }
 
-export function liveRequest(sdp: string, backendModel: string, context: string) {
-  return { session: { model: "gpt-live-1", instructions: LIVE_INSTRUCTIONS,
-    delegation: { type: "responses", responses: { model: backendModel, instructions: backendInstructions(context),
-      tools: LIVE_TOOLS, tool_choice: "auto", parallel_tool_calls: false, max_output_tokens: 1800 } } },
+export function liveRequest(sdp: string, backendModel: string, context: string, mode: VaultChatMode = "find") {
+  const answer = mode === "answer";
+  return { session: { model: "gpt-live-1", instructions: answer ? ANSWER_INSTRUCTIONS : LIVE_INSTRUCTIONS,
+    delegation: { type: "responses", responses: { model: backendModel, instructions: answer ? answerBackendInstructions(context) : backendInstructions(context),
+      tools: answer ? ANSWER_TOOLS : LIVE_TOOLS, tool_choice: "auto", parallel_tool_calls: false, max_output_tokens: 1800 } } },
     transport: { type: "webrtc", sdp } };
 }
 
@@ -26,6 +29,7 @@ export class VaultLiveSession {
   private microphone?: MediaStream;
   private ready = false;
   private textOnly = false;
+  private speechTurn = false;
   private microphoneWarming = false;
   private preparedTextInput?: Promise<{ stream: MediaStream } | { error: unknown }>;
   private audioContext?: AudioContext;
@@ -61,6 +65,8 @@ export class VaultLiveSession {
     if (!message || message.length > 8000) throw new Error('Enter a message of up to 8,000 characters.');
     if (!this.active || this.channel?.readyState !== 'open') throw new Error('Wait for the conversation to connect.');
     if (this.backendBusy) throw new Error('Wait for the current request to finish before sending another.');
+    this.speechTurn = false;
+    this.callbacks.newQuestion?.();
     // Supported Live typed-input protocol: exact user text enters the same backend conversation.
     this.send({ type: 'session.thinking.append', delegation_id: null, content: 'The user has submitted a typed message to your backend. Treat it like spoken input and speak the resulting answer aloud.' });
     this.send({ type: 'response.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: message }] } });
@@ -117,7 +123,7 @@ export class VaultLiveSession {
     return destination.stream;
   }
 
-  async start(apiKey: string, backendModel: string, context: string, textOnly = false): Promise<void> {
+  async start(apiKey: string, backendModel: string, context: string, textOnly = false, mode: VaultChatMode = "find"): Promise<void> {
     if (this.disposed) return;
     this.textOnly = textOnly;
     this.callbacks.state("connecting", textOnly ? "Connecting for typed messages… Microphone off." : "Connecting… Please wait before speaking.");
@@ -166,7 +172,7 @@ export class VaultLiveSession {
       this.timer = setTimeout(() => this.fail("Voice connection timed out. Check your network and API model access, then try again."), 30000);
       const response = await requestUrl({ url: "https://api.openai.com/v1/live/sessions", method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify(liveRequest(sdp, backendModel, context)), throw: false });
+        body: JSON.stringify(liveRequest(sdp, backendModel, context, mode)), throw: false });
       if (this.disposed) return;
       if (response.status >= 400) {
         let error: { code?: unknown; type?: unknown } | undefined;
@@ -262,9 +268,11 @@ export class VaultLiveSession {
       this.fail(`${voiceFailure(undefined, event.error)} Ended the connection; saved changes remain saved.`);
     } else if (["session.input_transcript.delta", "session.output_transcript.delta"].includes(event.type) && typeof event.delta === "string") {
       if (event.type === 'session.input_transcript.delta' && event.delta.trim()) {
+        if (!this.speechTurn) { this.speechTurn = true; this.callbacks.newQuestion?.(); }
         this.inputRecognized = true;
         if (this.active) this.setInputStatus('Speech recognized by OpenAI.');
       }
+      if (event.type === 'session.output_transcript.delta' && event.delta.trim()) this.speechTurn = false;
       this.callbacks.transcript(event.type === "session.input_transcript.delta" ? "You" : "Assistant", event.delta);
     } else if (event.type === "response.event" && event.event?.type === "response.failed") {
       this.fail(`The vault assistant failed. ${voiceFailure(undefined, event.event.response?.error)} Saved changes remain saved.`);
