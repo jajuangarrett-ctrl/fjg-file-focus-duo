@@ -1146,12 +1146,20 @@ body.is-mobile .workspace-drawer.mod-left:has(.workspace-leaf.mod-active .duo-na
 .duo-navigator.duo-compact .duo-columns { flex:none; }
 .duo-navigator.duo-root-folders-only .duo-folder-column { height:auto; }
 
-/* Menu sits with the breadcrumb; the eight direct actions still fit in
-   two even rows at narrow phone widths, or one row when space permits. */
+/* Keep Bookmarks and the current-file folder shortcut together when the
+   toolbar wraps. Do not shrink any touch target just to fit a single row. */
+.duo-navigator .duo-toolbar-last-pair { display:flex; flex:0 0 88px; min-width:88px; }
 body.is-phone .duo-navigator.duo-compact .duo-toolbar { container:duo-compact-toolbar / inline-size; }
 body.is-phone .duo-navigator.duo-compact .duo-icon-row { display:grid; grid-template-columns:repeat(4,minmax(44px,1fr)); }
-@container duo-compact-toolbar (min-width: 368px) {
-    body.is-phone .duo-navigator.duo-compact .duo-icon-row { grid-template-columns:repeat(8,minmax(44px,1fr)); }
+body.is-phone .duo-navigator.duo-compact .duo-toolbar-last-pair { grid-column:span 2; display:grid; grid-template-columns:repeat(2,minmax(44px,1fr)); }
+@container duo-compact-toolbar (min-width: 220px) {
+    body.is-phone .duo-navigator.duo-compact .duo-icon-row { grid-template-columns:repeat(5,minmax(44px,1fr)); }
+}
+@container duo-compact-toolbar (min-width: 308px) {
+    body.is-phone .duo-navigator.duo-compact .duo-icon-row { grid-template-columns:repeat(7,minmax(44px,1fr)); }
+}
+@container duo-compact-toolbar (min-width: 396px) {
+    body.is-phone .duo-navigator.duo-compact .duo-icon-row { grid-template-columns:repeat(9,minmax(44px,1fr)); }
 }
 body.is-phone .duo-navigator.duo-compact .duo-icon-row button { width:100%; height:46px; }
 body.is-phone .duo-navigator.duo-compact .duo-icon-row button svg { width:26px; height:26px; }

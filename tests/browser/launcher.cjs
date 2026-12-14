@@ -52,7 +52,7 @@ const assert = require('node:assert/strict');
                 return {rows: Object.values(count), valid: rects.every(r => r.width >= 44 && r.height >= 44 && r.left >= bounds.left && r.right <= bounds.right + 0.1)};
             });
             assert.equal(layout.valid, true);
-            assert.deepEqual(layout.rows, width === 264 ? [4, 4] : [8]);
+            assert.deepEqual(layout.rows, width === 264 ? [5, 4] : width === 390 ? [7, 2] : [9]);
             await toolbar.getByRole('button', {name:'All File Focus buttons'}).tap();
             assert.ok(await page.locator('.duo-all-buttons').isVisible());
             assert.deepEqual(errors, []);

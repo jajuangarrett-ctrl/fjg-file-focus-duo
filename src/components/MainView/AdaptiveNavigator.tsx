@@ -1,4 +1,4 @@
-import { LuMic } from 'react-icons/lu';
+import { LuFolderSearch, LuMic } from 'react-icons/lu';
 import React, { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import { App, Menu, Modal, Notice, TFolder, Platform } from 'obsidian';
 import { createPortal } from 'react-dom';
@@ -17,6 +17,7 @@ import { hasVisibleChildFolder } from 'utils/Utils';
 import { backAction, breadcrumbLabel } from '../../layoutNavigation';
 import { AllButtonsModal } from './AllButtonsModal';
 import { ShortcutPanel } from './ShortcutPanel';
+import { BROWSE_CURRENT_FOLDER_NAME } from 'utils/mobileFolderToolbar';
 import { FoldScrollAnchor } from './FoldScrollAnchor';
 import type { FoldProfile } from '../../foldLayout';
 import { DuoAction, FOLDER_SELECTED, FOCUS_SEARCH } from './duoActions';
@@ -250,7 +251,10 @@ export function AdaptiveNavigator({plugin, fileTreeView, foldProfile, foldRemeas
         <button data-ignore-swipe="true" aria-label="Talk to Vault" title="Talk to Vault" onClick={() => plugin.openVaultVoice({ folder: path, note: plugin.app.workspace.getActiveFile()?.path || '' })}><LuMic aria-hidden="true"/></button>
         <button data-ignore-swipe="true" aria-label="Open FJG Objective Manager" title="FJG Objective Manager" onClick={e => folderAction('tasks',e)}><Icons.LuListChecks aria-hidden="true"/></button>
         <button data-ignore-swipe="true" aria-label="Recent" title="Recent" aria-haspopup="dialog" onClick={() => openLauncher('recent')}><Icons.FaHistory/></button>
+        <div className="duo-toolbar-last-pair">
         <button data-ignore-swipe="true" aria-label="Bookmarks" title="Bookmarks" aria-haspopup="dialog" onClick={() => openLauncher('bookmarks')}><Icons.FaRegBookmark/></button>
+        <button data-ignore-swipe="true" aria-label={BROWSE_CURRENT_FOLDER_NAME} title={BROWSE_CURRENT_FOLDER_NAME} aria-haspopup="dialog" onClick={e => fileAction('browse-current-folder',e)}><LuFolderSearch aria-hidden="true"/></button>
+        </div>
         </div>
     </div>;
     const resize = (e: React.PointerEvent<HTMLDivElement>) => {

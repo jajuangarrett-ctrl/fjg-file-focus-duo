@@ -1,3 +1,7 @@
+## Quick folder browsing beside Bookmarks — 0.1.38
+
+The folder-with-magnifier button directly after **Bookmarks** opens the current file’s folder from the visible Duo toolbar. It works in both the Shortcuts and Folders views. The Note buttons and mobile keyboard toolbar shortcuts are unchanged.
+
 ## Current-file folder button above the keyboard — 0.1.37
 
 On mobile, the first run of this update adds **Browse Current File’s Folder** as the third item in Obsidian’s editing toolbar, without removing other buttons. It also stays in **Shortcuts → Note buttons**. You can reorder or remove it later in Obsidian’s mobile toolbar settings. If your app version does not expose the toolbar configuration to the plugin, add the same command manually there.
