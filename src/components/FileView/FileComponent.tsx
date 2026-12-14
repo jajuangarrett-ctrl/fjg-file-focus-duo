@@ -176,7 +176,6 @@ export function FileComponent(props: FilesProps) {
     const [excludedFolders] = useRecoilState(recoilState.excludedFolders);
     const [showSubFolders, setShowSubFolders] = useRecoilState(recoilState.showSubFolders);
     const [focusedFolder, _setFocusedFolder] = useRecoilState(recoilState.focusedFolder);
-    const [activeOzFile] = useRecoilState(recoilState.activeOZFile);
 
     // Local States
     const [highlight, setHighlight] = useState<boolean>(false);
@@ -249,10 +248,10 @@ export function FileComponent(props: FilesProps) {
 
     const copySelectedVaultFilePath = async () => {
         const activeFile = plugin.app.workspace.getActiveFile();
-        const filePath = activeOzFile?.path || activeFile?.path;
+        const filePath = activeFile?.path;
 
         if (!filePath) {
-            new Notice('Select a note first.');
+            new Notice('Open a file first.');
             return;
         }
 
@@ -265,9 +264,7 @@ export function FileComponent(props: FilesProps) {
     };
 
     const copySelectedNotePageText = async () => {
-        const activeFile = plugin.app.workspace.getActiveFile();
-        const selectedPath = activeOzFile?.path || activeFile?.path;
-        const file = selectedPath ? plugin.app.vault.getAbstractFileByPath(selectedPath) : activeFile;
+        const file = plugin.app.workspace.getActiveFile();
 
         if (!(file instanceof TFile) || file.extension.toLowerCase() !== 'md') {
             new Notice('Select a Markdown note first.');
@@ -292,7 +289,11 @@ export function FileComponent(props: FilesProps) {
             return false;
         }
 
-        try { await Promise.resolve(commands.executeCommandById(commandId)); return true; }
+        try {
+            if (await Promise.resolve(commands.executeCommandById(commandId))) return true;
+            new Notice('This command is not available in the current view.');
+            return false;
+        }
         catch(error) { new Notice(`Command failed: ${error instanceof Error ? error.message : String(error)}`); return false; }
     };
 
@@ -301,23 +302,25 @@ export function FileComponent(props: FilesProps) {
     };
 
     const generateAutoTitle = async () => {
+        const file = plugin.app.workspace.getActiveFile();
+        if (!isMarkdownFile(file)) { new Notice('Open a Markdown note first.'); return; }
         const commandStarted = await executeCommandById(AUTO_TITLE_COMMAND_ID, 'Auto Title command is not available.');
         if (!commandStarted) return;
 
         window.setTimeout(() => {
-            const activeFile = plugin.app.workspace.getActiveFile();
-            if (isMarkdownFile(activeFile)) {
-                void ensureNotePropertiesWithNotice(plugin, activeFile);
-            }
+            if (plugin.app.vault.getAbstractFileByPath(file.path) === file)
+                void ensureNotePropertiesWithNotice(plugin, file).catch(() => new Notice('Could not refresh this note’s properties.'));
         }, 1200);
     };
-    const moveCurrentFile = (): void => void executeCommandById(MOVE_CURRENT_FILE_COMMAND_ID, 'Move current file command is not available.');
-    const deleteCurrentFile = (): void => void executeCommandById(DELETE_CURRENT_FILE_COMMAND_ID, 'Delete current file command is not available.');
+    const runCurrentFileCommand = (id: string, unavailable: string) => {
+        if (!plugin.app.workspace.getActiveFile()) { new Notice('Open a file first.'); return; }
+        void executeCommandById(id, unavailable);
+    };
+    const moveCurrentFile = () => runCurrentFileCommand(MOVE_CURRENT_FILE_COMMAND_ID, 'Move current file command is not available.');
+    const deleteCurrentFile = () => runCurrentFileCommand(DELETE_CURRENT_FILE_COMMAND_ID, 'Delete current file command is not available.');
 
     const refreshCurrentNoteProperties = async () => {
-        const activeFile = plugin.app.workspace.getActiveFile();
-        const selectedPath = activeOzFile?.path || activeFile?.path;
-        const file = selectedPath ? plugin.app.vault.getAbstractFileByPath(selectedPath) : activeFile;
+        const file = plugin.app.workspace.getActiveFile();
 
         await ensureNotePropertiesWithNotice(plugin, file);
     };
@@ -328,9 +331,7 @@ export function FileComponent(props: FilesProps) {
             return;
         }
 
-        const activeFile = plugin.app.workspace.getActiveFile();
-        const selectedPath = activeOzFile?.path || activeFile?.path;
-        const file = selectedPath ? plugin.app.vault.getAbstractFileByPath(selectedPath) : activeFile;
+        const file = plugin.app.workspace.getActiveFile();
 
         if (!(file instanceof TFile)) {
             new Notice('Select a note first.');
@@ -396,7 +397,7 @@ export function FileComponent(props: FilesProps) {
         { id: 'auto-title', title: 'Generate Note Title', run: generateAutoTitle },
         { id: 'semantic-links', title: 'Open Semantic Link Suggestions', run: openSemanticLinkSuggestions },
         { id: 'copy-text', title: 'Copy Page Text Without Properties', run: copySelectedNotePageText },
-        { id: 'copy-path', title: 'Copy Selected Note File Path', run: copySelectedVaultFilePath },
+        { id: 'copy-path', title: 'Copy Current File Path', run: copySelectedVaultFilePath },
         { id: 'subfolders', title: `${showSubFolders ? 'Hide' : 'Include'} files from subfolders`, visible: plugin.settings.showFilesFromSubFoldersButton, run: toggleShowSubFolders },
         { id: 'file-sort', title: 'File sorting options', run: (e) => FileViewHandlers.sortFileListClickHandle({ e, plugin, forceUpdate }) },
     ];
@@ -495,7 +496,7 @@ export function FileComponent(props: FilesProps) {
                                             <Icons.BiCopy
                                                 onClick={() => void copySelectedVaultFilePath()}
                                                 size={topIconSize}
-                                                aria-label="Copy Selected Note File Path"
+                                                aria-label="Copy Current File Path"
                                             />
                                         </div>
                                         {plugin.settings.showFilesFromSubFoldersButton && (

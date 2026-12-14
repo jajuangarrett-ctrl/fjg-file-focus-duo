@@ -226,10 +226,11 @@ export function AdaptiveNavigator({plugin, fileTreeView, foldProfile, foldRemeas
     };
     const settingsAction=()=>{const settings=(plugin.app as any).setting;settings?.open();settings?.openTabById(plugin.manifest.id);};
     const pinAction=()=>{const pin=host.current?.closest('.workspace-drawer')?.querySelector<HTMLElement>('.workspace-drawer-header .mod-pin');if(pin)pin.click();else if(fileTreeView?.leaf)fileTreeView.leaf.setPinned(!fileTreeView.leaf.getViewState().pinned);};
-    const allButtons=()=>new AllButtonsModal(plugin.app,actionSections(),run).open();
+    const allButtons=()=>new AllButtonsModal(plugin.app,actionSections(),runShortcut).open();
     const runShortcut=(action:DuoAction,event?:MouseEvent)=>{
         // Resolve the current handler: note/folder context can change while this panel stays open.
-        const latest=actionSections().reduce<DuoAction[]>((all,[,items])=>all.concat(items),[]).find(item=>item.id===action.id) || action;
+        const latest=actionSections().reduce<DuoAction[]>((all,[,items])=>all.concat(items),[]).find(item=>item.id===action.id && item.visible!==false);
+        if (!latest) { new Notice('That shortcut is no longer available here.'); return; }
         run(latest,event);
         requestAnimationFrame(()=>refreshShortcuts(value=>value+1));
     };

@@ -67,7 +67,6 @@ export function MainFolder(props: FolderProps) {
     const [focusedFolder, setFocusedFolder] = useRecoilState(recoilState.focusedFolder);
     const [, setTopFolderFocus] = useRecoilState(recoilState.topFolderFocus);
     const [_openFolders, setOpenFolders] = useRecoilState(recoilState.openFolders);
-    const [activeOzFile] = useRecoilState(recoilState.activeOZFile);
     const [followActiveFile, setFollowActiveFile] = React.useState(plugin.settings.followActiveFile);
 
     React.useEffect(() => {
@@ -134,7 +133,7 @@ export function MainFolder(props: FolderProps) {
             return;
         }
 
-        commands.executeCommandById(FJG_TASK_MANAGER_COMMAND_ID);
+        if (!commands.executeCommandById(FJG_TASK_MANAGER_COMMAND_ID)) new Notice('Could not open FJG Task Manager.');
     };
 
     const openAgendaCenter = () => {
@@ -145,7 +144,7 @@ export function MainFolder(props: FolderProps) {
             return;
         }
 
-        commands.executeCommandById(AGENDA_CENTER_COMMAND_ID);
+        if (!commands.executeCommandById(AGENDA_CENTER_COMMAND_ID)) new Notice('Could not open Agenda Center.');
     };
 
     const openUniversalDashboard = () => {
@@ -275,7 +274,7 @@ export function MainFolder(props: FolderProps) {
             new Notice('Enable or update FJG Note Navigator Toolbar to open Folder Navigator.');
             return;
         }
-        commands.executeCommandById(FOLDER_NAVIGATOR_COMMAND_ID);
+        if (!commands.executeCommandById(FOLDER_NAVIGATOR_COMMAND_ID)) new Notice('Could not open Folder Navigator.');
     };
 
     const openOmnisearch = () => {
@@ -293,19 +292,29 @@ export function MainFolder(props: FolderProps) {
 
     const copySelectedVaultFolderPath = async () => {
         const activeFile = plugin.app.workspace.getActiveFile();
-        const folderPath = activeOzFile?.parent?.path || activeFile?.parent?.path || activeFolderPath;
+        const folderPath = activeFile?.parent?.path;
 
         if (!folderPath) {
-            new Notice('Select a note first.');
+            new Notice('Open a file first.');
             return;
         }
 
-        const copyPath = folderPath === '/' ? '/' : folderPath;
+        const copyPath = folderPath;
         try {
             await navigator.clipboard.writeText(copyPath);
             new Notice(`Copied folder path: ${copyPath}`);
         } catch (error) {
             new Notice(`Could not copy folder path: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    };
+
+    const revealCurrentFile = () => {
+        if (!app.workspace.getActiveFile()) {
+            new Notice('Open a file first.');
+            return;
+        }
+        if (!(app as any).commands?.executeCommandById?.(`${plugin.manifest.id}:reveal-active-file`)) {
+            new Notice('Could not reveal the current file in File Focus Duo.');
         }
     };
 
@@ -319,14 +328,16 @@ export function MainFolder(props: FolderProps) {
         { id: 'brief', title: 'Open Inbox Morning Brief', run: () => plugin.openInboxMorningBrief() },
         { id: 'tasks', title: 'Open FJG Task Manager Dashboard', run: openTaskManagerDashboard },
         { id: 'agenda', title: 'Open Agenda Center', run: openAgendaCenter },
-        { id: 'voice', title: 'Talk to your vault', run: () => plugin.openVaultVoice({folder: getSelectedFolder().path, note: activeOzFile?.path || ''}) },
+        { id: 'voice', title: 'Talk to your vault', run: () => plugin.openVaultVoice({folder: getSelectedFolder().path, note: app.workspace.getActiveFile()?.path || ''}) },
         { id: 'dashboard', title: 'Open selected folder dashboard', run: openUniversalDashboard },
         { id: 'new-folder', title: 'New Folder', run: createFolderInCurrentFolder },
         { id: 'folder-tags', title: 'Review Selected Folder Tags with AI', run: reviewSelectedFolderTags },
         { id: 'omnisearch', title: 'Open Omnisearch', run: openOmnisearch },
-        { id: 'follow', title: `Follow active note: ${followActiveFile ? 'on' : 'off'}`, run: () => Platform.isMobile ? new Notice('Follow active note is desktop-only. Use Reveal Active File from the command palette.') : toggleFollowActiveFile() },
+        { id: 'follow',
+            title: Platform.isMobile ? 'Reveal Current File in File Focus' : `Follow active note: ${followActiveFile ? 'on' : 'off'}`,
+            run: Platform.isMobile ? revealCurrentFile : toggleFollowActiveFile },
         { id: 'folder-sort', title: 'Folder sorting options', run: triggerFolderSortOptions },
-        { id: 'folder-path', title: 'Copy Selected Note Folder Path', run: copySelectedVaultFolderPath },
+        { id: 'folder-path', title: 'Copy Current File’s Folder Path', run: copySelectedVaultFolderPath },
         { id: 'collapse', title: 'Collapse all folders', run: collapseAllFolders },
         { id: 'expand', title: 'Expand all folders', run: explandAllFolders },
     ];
@@ -356,7 +367,7 @@ export function MainFolder(props: FolderProps) {
                 <ToolbarButton
                     label="Talk to your vault with GPT-Live"
                     className="fjg-vault-voice-button"
-                    onClick={() => plugin.openVaultVoice({ folder: getSelectedFolder().path, note: activeOzFile?.path || '' })}>
+                    onClick={() => plugin.openVaultVoice({ folder: getSelectedFolder().path, note: app.workspace.getActiveFile()?.path || '' })}>
                     <LuMic aria-hidden="true" />
                 </ToolbarButton>
                 <ToolbarButton label="Open selected folder dashboard" onClick={openUniversalDashboard}>
@@ -389,7 +400,7 @@ export function MainFolder(props: FolderProps) {
                 <ToolbarButton label="Bookmarks" onClick={() => openFocusPanel('bookmarks')} active={view === 'bookmarks'}>
                     <Icons.FaRegBookmark />
                 </ToolbarButton>
-                <ToolbarButton label="Copy Selected Note Folder Path" onClick={() => void copySelectedVaultFolderPath()}>
+                <ToolbarButton label="Copy Current File’s Folder Path" onClick={() => void copySelectedVaultFolderPath()}>
                     <Icons.BiCopy />
                 </ToolbarButton>
                 <ToolbarButton label="Collapse Folders" onClick={collapseAllFolders}>

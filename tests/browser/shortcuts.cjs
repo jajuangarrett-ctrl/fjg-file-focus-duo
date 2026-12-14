@@ -19,12 +19,13 @@ const assert=require('assert/strict');
    bg:getComputedStyle(b).backgroundColor
   })));
   assert.ok(allActions.every(a=>a.label&&a.title===a.label&&!a.text&&a.icon&&a.bg==='rgba(0, 0, 0, 0)'),'icon-only targets retain their name and tooltip');
+  assert.ok(await panel.locator('[data-action-id]').evaluateAll(buttons=>buttons.every(button=>button.querySelector('svg'))),'every shortcut renders an SVG');
   const nav=panel.locator('section').filter({has:page.getByRole('heading',{name:'Navigation',exact:true})});
-  assert.equal(await nav.locator('button').evaluateAll(bs=>bs.filter(b=>b.offsetTop===bs[0].offsetTop).length),Math.floor((width-16)/44)>=7?7:Math.floor((width-16)/44),'navigation fills row before wrapping');
+  assert.equal(await nav.locator('button').evaluateAll(bs=>bs.filter(b=>b.offsetTop===bs[0].offsetTop).length),Math.min(await nav.locator('[data-action-id]').count(),Math.floor((width-16)/44)),'navigation fills row before wrapping');
   const folderGroup=panel.locator('section').filter({has:page.getByRole('heading',{name:'Folder buttons',exact:true})});
   assert.equal(await folderGroup.getByRole('button',{name:'Open Vault Control Center',exact:true}).count(),1);
   assert.ok(await page.locator('.duo-main-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'horizontal overflow');
-  assert.equal(await panel.locator('[data-action-id="folder-navigator"]').count(),0);
+  assert.equal(await panel.locator('[data-action-id="folder-navigator"]').count(),1);
   await panel.getByRole('button',{name:'Find a button',exact:true}).tap();
   await panel.getByRole('searchbox').fill('omnisearch');
   assert.deepEqual(await panel.getByRole('heading').allTextContents(),['Folder buttons']);

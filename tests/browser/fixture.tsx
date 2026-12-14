@@ -40,8 +40,14 @@ const listeners=new Map<any,(folder:TFolder)=>void>();
 const fixtureView = { containerEl:document.getElementById('mount'), activate:()=>{} };
 const mainRoot = {};
 const leaf:any={getRoot:()=>mainRoot,view:{getViewType:()=> 'fjg-file-focus-duo-view'},openFile:async(f:any)=>(window as any).opened.push(f.path)};
+let activeNote = map.get('Projects/Note 0000.md');
+(fixtureView as any).leaf = {
+    detach:()=>{(window as any).shortcutPaneClosed=true;},
+    getViewState:()=>({pinned:!!(window as any).shortcutPanePinned}),
+    setPinned:(pinned:boolean)=>{(window as any).shortcutPanePinned=pinned;}
+};
 const app:any={
- vault:{getRoot:()=>root,getName:()=>root.name,getAbstractFileByPath:(path:string)=>map.get(path),getFiles:()=>[...map.values()].filter(f=>f instanceof TFile),getAllLoadedFiles:()=>[...map.values()],getMarkdownFiles:()=>[...map.values()].filter(f=>f instanceof TFile),cachedRead:async()=> '# Fixture',getConfig:()=>false,
+ vault:{getRoot:()=>root,getName:()=>root.name,getAbstractFileByPath:(path:string)=>map.get(path),getFiles:()=>[...map.values()].filter(f=>f instanceof TFile),getAllLoadedFiles:()=>[...map.values()],getMarkdownFiles:()=>[...map.values()].filter(f=>f instanceof TFile),cachedRead:async(f:TFile)=>{(window as any).lastCachedRead=f.path;return '# Fixture';},getConfig:()=>false,
   read:async(f:TFile)=>{
       htmlReads.set(f.path,(htmlReads.get(f.path)??0)+1);
       const source=htmlSources.get(f.path)??'';
@@ -53,14 +59,14 @@ const app:any={
   },
   on:(event:string,callback:(file:TFile)=>void)=>{if(event==='modify')htmlChanges.add(callback);return callback;},
   offref:(callback:(file:TFile)=>void)=>htmlChanges.delete(callback)},
- workspace:{rootSplit:mainRoot,iterateRootLeaves:()=>{},getActiveFile:()=>map.get('Projects/Note 0000.md'),getLastOpenFiles:()=>['Projects/Note 0000.md'],getLeaf:()=>leaf,setActiveLeaf:()=>{},trigger:()=>{},getLeavesOfType:()=>[],activeLeaf:leaf},
+ workspace:{rootSplit:mainRoot,iterateRootLeaves:()=>{},getActiveFile:()=>activeNote,getLastOpenFiles:()=>['Projects/Note 0000.md'],getLeaf:()=>leaf,setActiveLeaf:()=>{},trigger:()=>{},getLeavesOfType:()=>[],activeLeaf:leaf},
  metadataCache:{getFileCache:()=>({tags:[],frontmatter:{}})},
  internalPlugins:{plugins:{},getEnabledPluginById:(id:string)=>id==='bookmarks'?{items:[{type:'group',title:'Group',items:[{type:'file',path:'Projects/Note 0000.md'}]},{type:'file',path:'Projects/Note 0001.md'}]}:null},
  commands:{commands:{},executeCommandById:()=>false},plugins:{getPlugin:()=>null},
 };
 const lazyFolderTree=new URLSearchParams(location.search).get('lazy-folders')==='1';
-const plugin:any={app,manifest:{id:'fjg-file-focus-duo'},settings:{...DEFAULT_SETTINGS,folderNote:false,excludedExtensions:'.PY, pyc'},keys:{activeFolderPathKey:'fixture-active',focusedFolder:'fixture-focus',pinnedFilesKey:'fixture-pins',openFoldersKey:'fixture-open'},VIEW_TYPE:'fjg-file-focus-duo-view',saveSettings:async()=>{},shouldBuildFolderTreeRecursively:()=>!lazyFolderTree,isMobilePerformanceModeEnabled:()=>lazyFolderTree,shouldFollowActiveFile:()=>false,openFileTreeLeaf:async()=>{},registerFolderRevealListener:(view:any,fn:(folder:TFolder)=>void)=>{listeners.set(view,fn);return()=>listeners.delete(view);},openInboxMorningBrief:()=>{},openVaultVoice:(selection:any)=>{(window as any).voiceSelection=selection;}};
-(window as any).fixture={plugin,app,root,projects,child,refresh:()=>window.dispatchEvent(new Event(eventTypes.refreshView)),reveal:(path:string)=>window.dispatchEvent(new CustomEvent(eventTypes.revealFile,{detail:{file:map.get(path)}})),setSetting:(key:string,value:any)=>{plugin.settings[key]=value;window.dispatchEvent(new Event(eventTypes.refreshView));}};
+const plugin:any={app,manifest:{id:'fjg-file-focus-duo'},settings:{...DEFAULT_SETTINGS,folderNote:false,excludedExtensions:'.PY, pyc'},keys:{activeFolderPathKey:'fixture-active',focusedFolder:'fixture-focus',pinnedFilesKey:'fixture-pins',openFoldersKey:'fixture-open'},VIEW_TYPE:'fjg-file-focus-duo-view',saveSettings:async()=>{},shouldBuildFolderTreeRecursively:()=>!lazyFolderTree,isMobilePerformanceModeEnabled:()=>lazyFolderTree,shouldFollowActiveFile:()=>false,openFileTreeLeaf:async()=>{},registerFolderRevealListener:(view:any,fn:(folder:TFolder)=>void)=>{listeners.set(view,fn);return()=>listeners.delete(view);},openInboxMorningBrief:()=>{(window as any).briefOpened=true;},openVaultVoice:(selection:any)=>{(window as any).voiceSelection=selection;}};
+(window as any).fixture={plugin,app,root,projects,child,setActiveNote:(p:string|null)=>{activeNote=p ? map.get(p):null;},refresh:()=>window.dispatchEvent(new Event(eventTypes.refreshView)),reveal:(path:string)=>window.dispatchEvent(new CustomEvent(eventTypes.revealFile,{detail:{file:map.get(path)}})),setSetting:(key:string,value:any)=>{plugin.settings[key]=value;window.dispatchEvent(new Event(eventTypes.refreshView));}};
 (window as any).fixture.htmlState = {
     reads:()=>Object.fromEntries(htmlReads),
     pauseRead:(name:string)=>{pauseHtml='Sample pages/'+name;},

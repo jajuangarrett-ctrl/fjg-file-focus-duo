@@ -2,16 +2,16 @@ import { App, Modal, setIcon } from 'obsidian';
 import { DuoAction } from './duoActions';
 
 const icons: Record<string,string> = {
-    back:'arrow-left', folders:'folder-open', root:'home', 'root-files':'files', recent:'history', bookmarks:'bookmark',
+    back:'arrow-left', 'close-pane':'x', folders:'folder-open', root:'home', 'root-files':'files', recent:'history', bookmarks:'bookmark',
     home:'house', brief:'sunrise', tasks:'list-checks', agenda:'calendar', voice:'mic', dashboard:'layout-dashboard',
     'new-folder':'folder-plus', 'folder-tags':'tags', 'folder-navigator':'folder-search', omnisearch:'search', follow:'locate',
-    'folder-sort':'arrow-down-a-z', 'folder-path':'copy', collapse:'chevrons-up', expand:'chevrons-down',
+    'folder-sort':'arrow-down-az', 'folder-path':'copy', collapse:'chevrons-up', expand:'chevrons-down',
     search:'search', 'new-note':'file-plus', 'delete-note':'trash', 'quick-format':'wand-sparkles', reveal:'locate-fixed',
     properties:'refresh-cw', 'move-note':'folder-input', 'auto-title':'type', 'semantic-links':'link',
-    'copy-text':'clipboard', 'copy-path':'copy', subfolders:'folders', 'file-sort':'arrow-down-a-z',
+    'copy-text':'clipboard', 'copy-path':'copy', subfolders:'folders', 'file-sort':'arrow-down-az',
 };
 
-const compactIcons: Record<string,string> = { 'clear-focus':'focus', settings:'settings', pin:'pin' };
+const paneIcons: Record<string,string> = { 'clear-focus':'focus', settings:'settings', pin:'pin' };
 
 /** A searchable home for the original toolbar actions, without taking space from file rows. */
 export class AllButtonsModal extends Modal {
@@ -34,7 +34,7 @@ export function renderActionButtons(container:HTMLElement, sections:[string,DuoA
         container.appendChild(search);
         if (!options.compact) {
             const hint=document.createElement('p');
-            hint.className='duo-buttons-hint'; hint.textContent='Folder buttons use the selected folder. Note buttons use the current note.';
+            hint.className='duo-buttons-hint'; hint.textContent='Note buttons and both Copy Path shortcuts use the open file. Other folder actions use the selected folder.';
             container.appendChild(hint);
         }
         const groups:{section:HTMLElement;buttons:HTMLButtonElement[]}[]=[];
@@ -45,7 +45,9 @@ export function renderActionButtons(container:HTMLElement, sections:[string,DuoA
             const buttons:HTMLButtonElement[]=[];
             for (const action of actions.filter(a=>a.visible!==false)) {
                 const button=document.createElement('button'); button.dataset.ignoreSwipe='true'; button.type='button'; button.dataset.actionId=action.id;
-                const icon=document.createElement('span'); icon.setAttribute('aria-hidden','true'); setIcon(icon,(options.compact && compactIcons[action.id]) || icons[action.id] || 'circle');
+                const icon=document.createElement('span'); icon.setAttribute('aria-hidden','true'); setIcon(icon, paneIcons[action.id] || icons[action.id] || 'circle');
+                if (!icon.querySelector('svg')) setIcon(icon, 'circle-help');
+                if (!icon.querySelector('svg')) { icon.textContent = '?'; }
                 const label=document.createElement('span'); label.textContent=action.title;
                 if (options.compact) {
                     button.setAttribute('aria-label', action.title);

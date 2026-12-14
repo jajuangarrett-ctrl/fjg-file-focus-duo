@@ -1,3 +1,7 @@
+## Current file shortcuts and sorting icons — 0.1.34
+
+**Copy Current File Path** copies the open file’s vault-relative path. **Copy Current File’s Folder Path** copies just its parent folder. These, Copy Page Text, Refresh Note Properties, and Quick Format no longer use an old highlight in the sidebar. When no file is open, the shortcuts do not guess. The sort shortcuts use Obsidian’s registered icon names, and the Close Pane shortcut has an X. On mobile, the desktop-only Follow action is replaced by a shortcut to reveal the current file.
+
 ## Astra High for both Talk to Vault modes — 0.1.31
 
 **Find files** and **Answer with sources** default to GPT-6.3 Astra with High reasoning. In **Settings → FJG File Focus Duo**, each mode has a separate **model** and **reasoning effort** setting. The former stock Terra setting upgrades automatically; deliberate custom settings are kept. Changing a profile takes effect when you start the next conversation. GPT-Live-1 still handles speech. Higher effort can take longer and use more API tokens; the selected model must be available to your API project.

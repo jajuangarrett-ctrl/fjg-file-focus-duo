@@ -3395,7 +3395,6 @@ function MainFolder(props) {
     const [focusedFolder$1, setFocusedFolder] = Recoil_index_22(focusedFolder);
     const [, setTopFolderFocus] = Recoil_index_22(topFolderFocus);
     const [_openFolders, setOpenFolders] = Recoil_index_22(openFolders);
-    const [activeOzFile] = Recoil_index_22(activeOZFile);
     const [followActiveFile, setFollowActiveFile] = React.useState(plugin.settings.followActiveFile);
     React.useEffect(() => {
         const handleFollowActiveFileChange = (event) => {
@@ -3451,7 +3450,8 @@ function MainFolder(props) {
             new obsidian.Notice('Enable or update FJG Task Manager to open the Task Dashboard.');
             return;
         }
-        commands.executeCommandById(FJG_TASK_MANAGER_COMMAND_ID);
+        if (!commands.executeCommandById(FJG_TASK_MANAGER_COMMAND_ID))
+            new obsidian.Notice('Could not open FJG Task Manager.');
     };
     const openAgendaCenter = () => {
         var _a;
@@ -3460,7 +3460,8 @@ function MainFolder(props) {
             new obsidian.Notice('Enable or update Agenda Capture to open the Agenda Center.');
             return;
         }
-        commands.executeCommandById(AGENDA_CENTER_COMMAND_ID);
+        if (!commands.executeCommandById(AGENDA_CENTER_COMMAND_ID))
+            new obsidian.Notice('Could not open Agenda Center.');
     };
     const openUniversalDashboard = () => {
         var _a, _b;
@@ -3573,7 +3574,8 @@ function MainFolder(props) {
             new obsidian.Notice('Enable or update FJG Note Navigator Toolbar to open Folder Navigator.');
             return;
         }
-        commands.executeCommandById(FOLDER_NAVIGATOR_COMMAND_ID);
+        if (!commands.executeCommandById(FOLDER_NAVIGATOR_COMMAND_ID))
+            new obsidian.Notice('Could not open Folder Navigator.');
     };
     const openOmnisearch = () => {
         var _a;
@@ -3587,14 +3589,14 @@ function MainFolder(props) {
         }
     };
     const copySelectedVaultFolderPath = () => __awaiter(this, void 0, void 0, function* () {
-        var _b, _c;
+        var _b;
         const activeFile = plugin.app.workspace.getActiveFile();
-        const folderPath = ((_b = activeOzFile === null || activeOzFile === void 0 ? void 0 : activeOzFile.parent) === null || _b === void 0 ? void 0 : _b.path) || ((_c = activeFile === null || activeFile === void 0 ? void 0 : activeFile.parent) === null || _c === void 0 ? void 0 : _c.path) || activeFolderPath$1;
+        const folderPath = (_b = activeFile === null || activeFile === void 0 ? void 0 : activeFile.parent) === null || _b === void 0 ? void 0 : _b.path;
         if (!folderPath) {
-            new obsidian.Notice('Select a note first.');
+            new obsidian.Notice('Open a file first.');
             return;
         }
-        const copyPath = folderPath === '/' ? '/' : folderPath;
+        const copyPath = folderPath;
         try {
             yield navigator.clipboard.writeText(copyPath);
             new obsidian.Notice(`Copied folder path: ${copyPath}`);
@@ -3603,6 +3605,16 @@ function MainFolder(props) {
             new obsidian.Notice(`Could not copy folder path: ${error instanceof Error ? error.message : String(error)}`);
         }
     });
+    const revealCurrentFile = () => {
+        var _a, _b;
+        if (!app.workspace.getActiveFile()) {
+            new obsidian.Notice('Open a file first.');
+            return;
+        }
+        if (!((_b = (_a = app.commands) === null || _a === void 0 ? void 0 : _a.executeCommandById) === null || _b === void 0 ? void 0 : _b.call(_a, `${plugin.manifest.id}:reveal-active-file`))) {
+            new obsidian.Notice('Could not reveal the current file in File Focus Duo.');
+        }
+    };
     const handleFolderNameDoubleClick = (folder) => {
         if (!folder.isRoot())
             focusOnFolder(folder.parent);
@@ -3614,14 +3626,16 @@ function MainFolder(props) {
             { id: 'brief', title: 'Open Inbox Morning Brief', run: () => plugin.openInboxMorningBrief() },
             { id: 'tasks', title: 'Open FJG Task Manager Dashboard', run: openTaskManagerDashboard },
             { id: 'agenda', title: 'Open Agenda Center', run: openAgendaCenter },
-            { id: 'voice', title: 'Talk to your vault', run: () => plugin.openVaultVoice({ folder: getSelectedFolder().path, note: (activeOzFile === null || activeOzFile === void 0 ? void 0 : activeOzFile.path) || '' }) },
+            { id: 'voice', title: 'Talk to your vault', run: () => { var _a; return plugin.openVaultVoice({ folder: getSelectedFolder().path, note: ((_a = app.workspace.getActiveFile()) === null || _a === void 0 ? void 0 : _a.path) || '' }); } },
             { id: 'dashboard', title: 'Open selected folder dashboard', run: openUniversalDashboard },
             { id: 'new-folder', title: 'New Folder', run: createFolderInCurrentFolder },
             { id: 'folder-tags', title: 'Review Selected Folder Tags with AI', run: reviewSelectedFolderTags },
             { id: 'omnisearch', title: 'Open Omnisearch', run: openOmnisearch },
-            { id: 'follow', title: `Follow active note: ${followActiveFile ? 'on' : 'off'}`, run: () => obsidian.Platform.isMobile ? new obsidian.Notice('Follow active note is desktop-only. Use Reveal Active File from the command palette.') : toggleFollowActiveFile() },
+            { id: 'follow',
+                title: obsidian.Platform.isMobile ? 'Reveal Current File in File Focus' : `Follow active note: ${followActiveFile ? 'on' : 'off'}`,
+                run: obsidian.Platform.isMobile ? revealCurrentFile : toggleFollowActiveFile },
             { id: 'folder-sort', title: 'Folder sorting options', run: triggerFolderSortOptions },
-            { id: 'folder-path', title: 'Copy Selected Note Folder Path', run: copySelectedVaultFolderPath },
+            { id: 'folder-path', title: 'Copy Current File’s Folder Path', run: copySelectedVaultFolderPath },
             { id: 'collapse', title: 'Collapse all folders', run: collapseAllFolders },
             { id: 'expand', title: 'Expand all folders', run: explandAllFolders },
         ];
@@ -3639,7 +3653,7 @@ function MainFolder(props) {
                 React.createElement(LuListChecks, null)),
             React.createElement(ToolbarButton, { label: "Open Agenda Center", onClick: openAgendaCenter, className: "fjg-agenda-center-button" },
                 React.createElement(MdEventNote, null)),
-            React.createElement(ToolbarButton, { label: "Talk to your vault with GPT-Live", className: "fjg-vault-voice-button", onClick: () => plugin.openVaultVoice({ folder: getSelectedFolder().path, note: (activeOzFile === null || activeOzFile === void 0 ? void 0 : activeOzFile.path) || '' }) },
+            React.createElement(ToolbarButton, { label: "Talk to your vault with GPT-Live", className: "fjg-vault-voice-button", onClick: () => { var _a; return plugin.openVaultVoice({ folder: getSelectedFolder().path, note: ((_a = app.workspace.getActiveFile()) === null || _a === void 0 ? void 0 : _a.path) || '' }); } },
                 React.createElement(LuMic, { "aria-hidden": "true" })),
             React.createElement(ToolbarButton, { label: "Open selected folder dashboard", onClick: openUniversalDashboard },
                 React.createElement(LuLayoutDashboard, null)),
@@ -3657,7 +3671,7 @@ function MainFolder(props) {
                 React.createElement(FaHistory, null)),
             React.createElement(ToolbarButton, { label: "Bookmarks", onClick: () => openFocusPanel('bookmarks'), active: view$1 === 'bookmarks' },
                 React.createElement(FaRegBookmark, null)),
-            React.createElement(ToolbarButton, { label: "Copy Selected Note Folder Path", onClick: () => void copySelectedVaultFolderPath() },
+            React.createElement(ToolbarButton, { label: "Copy Current File\u2019s Folder Path", onClick: () => void copySelectedVaultFolderPath() },
                 React.createElement(BiCopy, null)),
             React.createElement(ToolbarButton, { label: "Collapse Folders", onClick: collapseAllFolders },
                 React.createElement(CgChevronDoubleUp, null)),
@@ -4425,7 +4439,6 @@ function FileComponent(props) {
     const [excludedFolders$1] = Recoil_index_22(excludedFolders);
     const [showSubFolders$1, setShowSubFolders] = Recoil_index_22(showSubFolders);
     const [focusedFolder$1] = Recoil_index_22(focusedFolder);
-    const [activeOzFile] = Recoil_index_22(activeOZFile);
     // Local States
     const [highlight, setHighlight] = reactExports.useState(false);
     const [searchPhrase, setSearchPhrase] = reactExports.useState('');
@@ -4481,9 +4494,9 @@ function FileComponent(props) {
     });
     const copySelectedVaultFilePath = () => __awaiter(this, void 0, void 0, function* () {
         const activeFile = plugin.app.workspace.getActiveFile();
-        const filePath = (activeOzFile === null || activeOzFile === void 0 ? void 0 : activeOzFile.path) || (activeFile === null || activeFile === void 0 ? void 0 : activeFile.path);
+        const filePath = activeFile === null || activeFile === void 0 ? void 0 : activeFile.path;
         if (!filePath) {
-            new obsidian.Notice('Select a note first.');
+            new obsidian.Notice('Open a file first.');
             return;
         }
         try {
@@ -4495,9 +4508,7 @@ function FileComponent(props) {
         }
     });
     const copySelectedNotePageText = () => __awaiter(this, void 0, void 0, function* () {
-        const activeFile = plugin.app.workspace.getActiveFile();
-        const selectedPath = (activeOzFile === null || activeOzFile === void 0 ? void 0 : activeOzFile.path) || (activeFile === null || activeFile === void 0 ? void 0 : activeFile.path);
-        const file = selectedPath ? plugin.app.vault.getAbstractFileByPath(selectedPath) : activeFile;
+        const file = plugin.app.workspace.getActiveFile();
         if (!(file instanceof obsidian.TFile) || file.extension.toLowerCase() !== 'md') {
             new obsidian.Notice('Select a Markdown note first.');
             return;
@@ -4520,8 +4531,10 @@ function FileComponent(props) {
             return false;
         }
         try {
-            yield Promise.resolve(commands.executeCommandById(commandId));
-            return true;
+            if (yield Promise.resolve(commands.executeCommandById(commandId)))
+                return true;
+            new obsidian.Notice('This command is not available in the current view.');
+            return false;
         }
         catch (error) {
             new obsidian.Notice(`Command failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -4532,22 +4545,30 @@ function FileComponent(props) {
         void executeCommandById(SEMANTIC_LINK_SUGGESTIONS_COMMAND_ID, 'Semantic Graph Builder command is not available.');
     };
     const generateAutoTitle = () => __awaiter(this, void 0, void 0, function* () {
+        const file = plugin.app.workspace.getActiveFile();
+        if (!isMarkdownFile(file)) {
+            new obsidian.Notice('Open a Markdown note first.');
+            return;
+        }
         const commandStarted = yield executeCommandById(AUTO_TITLE_COMMAND_ID, 'Auto Title command is not available.');
         if (!commandStarted)
             return;
         window.setTimeout(() => {
-            const activeFile = plugin.app.workspace.getActiveFile();
-            if (isMarkdownFile(activeFile)) {
-                void ensureNotePropertiesWithNotice(plugin, activeFile);
-            }
+            if (plugin.app.vault.getAbstractFileByPath(file.path) === file)
+                void ensureNotePropertiesWithNotice(plugin, file).catch(() => new obsidian.Notice('Could not refresh this note’s properties.'));
         }, 1200);
     });
-    const moveCurrentFile = () => void executeCommandById(MOVE_CURRENT_FILE_COMMAND_ID, 'Move current file command is not available.');
-    const deleteCurrentFile = () => void executeCommandById(DELETE_CURRENT_FILE_COMMAND_ID$1, 'Delete current file command is not available.');
+    const runCurrentFileCommand = (id, unavailable) => {
+        if (!plugin.app.workspace.getActiveFile()) {
+            new obsidian.Notice('Open a file first.');
+            return;
+        }
+        void executeCommandById(id, unavailable);
+    };
+    const moveCurrentFile = () => runCurrentFileCommand(MOVE_CURRENT_FILE_COMMAND_ID, 'Move current file command is not available.');
+    const deleteCurrentFile = () => runCurrentFileCommand(DELETE_CURRENT_FILE_COMMAND_ID$1, 'Delete current file command is not available.');
     const refreshCurrentNoteProperties = () => __awaiter(this, void 0, void 0, function* () {
-        const activeFile = plugin.app.workspace.getActiveFile();
-        const selectedPath = (activeOzFile === null || activeOzFile === void 0 ? void 0 : activeOzFile.path) || (activeFile === null || activeFile === void 0 ? void 0 : activeFile.path);
-        const file = selectedPath ? plugin.app.vault.getAbstractFileByPath(selectedPath) : activeFile;
+        const file = plugin.app.workspace.getActiveFile();
         yield ensureNotePropertiesWithNotice(plugin, file);
     });
     const quickFormatCurrentNote = () => __awaiter(this, void 0, void 0, function* () {
@@ -4555,9 +4576,7 @@ function FileComponent(props) {
             new obsidian.Notice('AI quick format is already running.');
             return;
         }
-        const activeFile = plugin.app.workspace.getActiveFile();
-        const selectedPath = (activeOzFile === null || activeOzFile === void 0 ? void 0 : activeOzFile.path) || (activeFile === null || activeFile === void 0 ? void 0 : activeFile.path);
-        const file = selectedPath ? plugin.app.vault.getAbstractFileByPath(selectedPath) : activeFile;
+        const file = plugin.app.workspace.getActiveFile();
         if (!(file instanceof obsidian.TFile)) {
             new obsidian.Notice('Select a note first.');
             return;
@@ -4614,7 +4633,7 @@ function FileComponent(props) {
             { id: 'auto-title', title: 'Generate Note Title', run: generateAutoTitle },
             { id: 'semantic-links', title: 'Open Semantic Link Suggestions', run: openSemanticLinkSuggestions },
             { id: 'copy-text', title: 'Copy Page Text Without Properties', run: copySelectedNotePageText },
-            { id: 'copy-path', title: 'Copy Selected Note File Path', run: copySelectedVaultFilePath },
+            { id: 'copy-path', title: 'Copy Current File Path', run: copySelectedVaultFilePath },
             { id: 'subfolders', title: `${showSubFolders$1 ? 'Hide' : 'Include'} files from subfolders`, visible: plugin.settings.showFilesFromSubFoldersButton, run: toggleShowSubFolders },
             { id: 'file-sort', title: 'File sorting options', run: (e) => sortFileListClickHandle({ e, plugin, forceUpdate }) },
         ];
@@ -4654,7 +4673,7 @@ function FileComponent(props) {
                             React.createElement("div", { className: "fjgduo-nav-action-button" },
                                 React.createElement(MdContentCopy, { onClick: () => void copySelectedNotePageText(), size: topIconSize, "aria-label": "Copy Page Text Without Properties" })),
                             React.createElement("div", { className: "fjgduo-nav-action-button" },
-                                React.createElement(BiCopy, { onClick: () => void copySelectedVaultFilePath(), size: topIconSize, "aria-label": "Copy Selected Note File Path" })),
+                                React.createElement(BiCopy, { onClick: () => void copySelectedVaultFilePath(), size: topIconSize, "aria-label": "Copy Current File Path" })),
                             plugin.settings.showFilesFromSubFoldersButton && (React.createElement("div", { className: "fjgduo-nav-action-button" }, showSubFolders$1 ? (React.createElement(IoIosEyeOff, { onClick: toggleShowSubFolders, size: topIconSize, "aria-label": "Hide Files from Sub-Folders" })) : (React.createElement(IoIosEye, { onClick: toggleShowSubFolders, size: topIconSize, "aria-label": "Show Files from Sub-Folders" })))),
                             plugin.settings.searchFunction && (React.createElement("div", { className: "fjgduo-nav-action-button" },
                                 React.createElement(IoIosSearch, { onClick: toggleSearchBox, size: topIconSize, "aria-label": "Search File by Name or Tag" }))),
@@ -5057,15 +5076,15 @@ function breadcrumbLabel(vault, path) {
 }
 
 const icons = {
-    back: 'arrow-left', folders: 'folder-open', root: 'home', 'root-files': 'files', recent: 'history', bookmarks: 'bookmark',
+    back: 'arrow-left', 'close-pane': 'x', folders: 'folder-open', root: 'home', 'root-files': 'files', recent: 'history', bookmarks: 'bookmark',
     home: 'house', brief: 'sunrise', tasks: 'list-checks', agenda: 'calendar', voice: 'mic', dashboard: 'layout-dashboard',
     'new-folder': 'folder-plus', 'folder-tags': 'tags', 'folder-navigator': 'folder-search', omnisearch: 'search', follow: 'locate',
-    'folder-sort': 'arrow-down-a-z', 'folder-path': 'copy', collapse: 'chevrons-up', expand: 'chevrons-down',
+    'folder-sort': 'arrow-down-az', 'folder-path': 'copy', collapse: 'chevrons-up', expand: 'chevrons-down',
     search: 'search', 'new-note': 'file-plus', 'delete-note': 'trash', 'quick-format': 'wand-sparkles', reveal: 'locate-fixed',
     properties: 'refresh-cw', 'move-note': 'folder-input', 'auto-title': 'type', 'semantic-links': 'link',
-    'copy-text': 'clipboard', 'copy-path': 'copy', subfolders: 'folders', 'file-sort': 'arrow-down-a-z',
+    'copy-text': 'clipboard', 'copy-path': 'copy', subfolders: 'folders', 'file-sort': 'arrow-down-az',
 };
-const compactIcons = { 'clear-focus': 'focus', settings: 'settings', pin: 'pin' };
+const paneIcons = { 'clear-focus': 'focus', settings: 'settings', pin: 'pin' };
 /** A searchable home for the original toolbar actions, without taking space from file rows. */
 class AllButtonsModal extends obsidian.Modal {
     constructor(app, sections, run) {
@@ -5090,7 +5109,7 @@ function renderActionButtons(container, sections, run, options = {}) {
     if (!options.compact) {
         const hint = document.createElement('p');
         hint.className = 'duo-buttons-hint';
-        hint.textContent = 'Folder buttons use the selected folder. Note buttons use the current note.';
+        hint.textContent = 'Note buttons and both Copy Path shortcuts use the open file. Other folder actions use the selected folder.';
         container.appendChild(hint);
     }
     const groups = [];
@@ -5110,7 +5129,12 @@ function renderActionButtons(container, sections, run, options = {}) {
             button.dataset.actionId = action.id;
             const icon = document.createElement('span');
             icon.setAttribute('aria-hidden', 'true');
-            obsidian.setIcon(icon, (options.compact && compactIcons[action.id]) || icons[action.id] || 'circle');
+            obsidian.setIcon(icon, paneIcons[action.id] || icons[action.id] || 'circle');
+            if (!icon.querySelector('svg'))
+                obsidian.setIcon(icon, 'circle-help');
+            if (!icon.querySelector('svg')) {
+                icon.textContent = '?';
+            }
             const label = document.createElement('span');
             label.textContent = action.title;
             if (options.compact) {
@@ -5663,10 +5687,14 @@ function AdaptiveNavigator({ plugin, fileTreeView, foldProfile, foldRemeasure })
         pin.click();
     else if (fileTreeView === null || fileTreeView === void 0 ? void 0 : fileTreeView.leaf)
         fileTreeView.leaf.setPinned(!fileTreeView.leaf.getViewState().pinned); };
-    const allButtons = () => new AllButtonsModal(plugin.app, actionSections(), run).open();
+    const allButtons = () => new AllButtonsModal(plugin.app, actionSections(), runShortcut).open();
     const runShortcut = (action, event) => {
         // Resolve the current handler: note/folder context can change while this panel stays open.
-        const latest = actionSections().reduce((all, [, items]) => all.concat(items), []).find(item => item.id === action.id) || action;
+        const latest = actionSections().reduce((all, [, items]) => all.concat(items), []).find(item => item.id === action.id && item.visible !== false);
+        if (!latest) {
+            new obsidian.Notice('That shortcut is no longer available here.');
+            return;
+        }
         run(latest, event);
         requestAnimationFrame(() => refreshShortcuts(value => value + 1));
     };
