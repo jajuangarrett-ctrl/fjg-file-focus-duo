@@ -3,6 +3,14 @@ import type FileTreeAlternativePlugin from 'main';
 import { openMobileFolderFile } from 'utils/mobileFolderOpen';
 import { settingListToArray, shouldExcludeFile, shouldExcludeFolder } from 'utils/Utils';
 
+export function openCurrentFileFolder(plugin: FileTreeAlternativePlugin, file = plugin.app.workspace.getActiveFile()): void {
+    if (!(file instanceof TFile) || !(file.parent instanceof TFolder)) {
+        new Notice('Open a file first to browse its folder.');
+        return;
+    }
+    new CurrentFileFolderModal(plugin, file.parent, file).open();
+}
+
 const PAGE_SIZE = 80;
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 

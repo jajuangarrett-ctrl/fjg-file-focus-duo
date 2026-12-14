@@ -13,6 +13,8 @@ import { VaultVoiceModal } from './live/modal';
 import { VaultVoiceView } from './live/desktop-view';
 import { desktopVoiceAnchor, VAULT_VOICE_VIEW_TYPE } from './live/desktop-workspace';
 import { FoldLayoutController, type FoldPose } from './foldLayout';
+import { openCurrentFileFolder } from './components/FileView/CurrentFileFolderModal';
+import { BROWSE_CURRENT_FOLDER_COMMAND, BROWSE_CURRENT_FOLDER_NAME, installMobileFolderToolbar } from './utils/mobileFolderToolbar';
 
 type AppWithCommands = App & { commands?: { removeCommand?: (id: string) => void } };
 const FOLD_COMMAND_IDS = ['fold-trace-inspect', 'fold-trace-copy', 'fold-trace-save'] as const;
@@ -101,6 +103,17 @@ export default class FileTreeAlternativePlugin extends Plugin {
             if (this.desktopVoiceLeaf === closed) this.desktopVoiceLeaf = null;
         }));
         this.addCommand({ id: 'talk-to-vault', name: 'Talk to Your Vault', callback: () => this.openVaultVoice() });
+        this.addCommand({
+            id: BROWSE_CURRENT_FOLDER_COMMAND,
+            name: BROWSE_CURRENT_FOLDER_NAME,
+            icon: 'folder-open',
+            callback: () => openCurrentFileFolder(this),
+        });
+        if (Platform.isMobile) this.app.workspace.onLayoutReady(() => {
+            // The drawer button remains available if the app doesn’t expose this optional setting.
+            try { installMobileFolderToolbar(this.app.vault as unknown as Parameters<typeof installMobileFolderToolbar>[0], this.app.vault.getName(), this.manifest.id, window.localStorage); }
+            catch { /* Keep startup independent of toolbar settings. */ }
+        });
 
         // Register File Tree View
         this.registerView(this.VIEW_TYPE, (leaf) => {

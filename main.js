@@ -4307,6 +4307,13 @@ function useVerifiedHtmlFiles(vault, files) {
     }), [files, candidates, classifier, revision, checked]);
 }
 
+function openCurrentFileFolder(plugin, file = plugin.app.workspace.getActiveFile()) {
+    if (!(file instanceof obsidian.TFile) || !(file.parent instanceof obsidian.TFolder)) {
+        new obsidian.Notice('Open a file first to browse its folder.');
+        return;
+    }
+    new CurrentFileFolderModal(plugin, file.parent, file).open();
+}
 const PAGE_SIZE = 80;
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 /** Local, read-only browse window. Does not change the sidebar's selected folder. */
@@ -4443,6 +4450,32 @@ class CurrentFileFolderModal extends obsidian.Modal {
             void openMobileFolderFile(this.app, file.path);
         else
             void this.app.workspace.getLeaf('tab').openFile(file).catch(() => new obsidian.Notice('Could not open that file.'));
+    }
+}
+
+const BROWSE_CURRENT_FOLDER_COMMAND = 'browse-current-file-folder';
+const BROWSE_CURRENT_FOLDER_NAME = 'Browse Current File’s Folder';
+/** Plugs into Obsidian’s normal toolbar config, without changing other commands or pinning the order permanently. */
+function installMobileFolderToolbar(vault, vaultName, pluginId, storage) {
+    const marker = `${pluginId}:mobile-folder-toolbar-installed:${vaultName}`;
+    const key = 'mobileToolbarCommands';
+    const command = `${pluginId}:${BROWSE_CURRENT_FOLDER_COMMAND}`;
+    try {
+        if (storage.getItem(marker) || !vault.getConfig || !vault.setConfig)
+            return false;
+        const original = vault.getConfig(key);
+        if (!Array.isArray(original) || !original.every(item => typeof item === 'string'))
+            return false;
+        const next = original.filter(item => item !== command);
+        next.splice(2, 0, command);
+        if (next.length !== original.length || next.some((item, index) => item !== original[index]))
+            vault.setConfig(key, next);
+        storage.setItem(marker, '1');
+        return true;
+    }
+    catch (_a) {
+        // On unsupported versions the normal command and sidebar buttons still work.
+        return false;
     }
 }
 
@@ -4640,14 +4673,6 @@ function FileComponent(props) {
         setShowSubFolders(include);
         new obsidian.Notice(include ? 'Subfolder files: On' : 'Subfolder files: Off');
     });
-    const browseCurrentFileFolder = () => {
-        const file = plugin.app.workspace.getActiveFile();
-        if (!(file instanceof obsidian.TFile) || !(file.parent instanceof obsidian.TFolder)) {
-            new obsidian.Notice('Open a file first to browse its folder.');
-            return;
-        }
-        new CurrentFileFolderModal(plugin, file.parent, file).open();
-    };
     const copySelectedVaultFilePath = () => __awaiter(this, void 0, void 0, function* () {
         const activeFile = plugin.app.workspace.getActiveFile();
         const filePath = activeFile === null || activeFile === void 0 ? void 0 : activeFile.path;
@@ -4789,7 +4814,7 @@ function FileComponent(props) {
             { id: 'auto-title', title: 'Generate Note Title', run: generateAutoTitle },
             { id: 'semantic-links', title: 'Open Semantic Link Suggestions', run: openSemanticLinkSuggestions },
             { id: 'copy-text', title: 'Copy Page Text Without Properties', run: copySelectedNotePageText },
-            { id: 'browse-current-folder', title: 'Browse Current File’s Folder', run: browseCurrentFileFolder },
+            { id: 'browse-current-folder', title: BROWSE_CURRENT_FOLDER_NAME, run: () => openCurrentFileFolder(plugin) },
             { id: 'copy-path', title: 'Copy Current File Path', run: copySelectedVaultFilePath },
             { id: 'subfolders', title: `${showSubFolders$1 ? 'Hide' : 'Include'} files from subfolders`, visible: plugin.settings.showFilesFromSubFoldersButton, run: toggleShowSubFolders },
             { id: 'file-sort', title: 'File sorting options', run: (e) => sortFileListClickHandle({ e, plugin, forceUpdate }) },
@@ -10855,6 +10880,20 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
                     this.desktopVoiceLeaf = null;
             }));
             this.addCommand({ id: 'talk-to-vault', name: 'Talk to Your Vault', callback: () => this.openVaultVoice() });
+            this.addCommand({
+                id: BROWSE_CURRENT_FOLDER_COMMAND,
+                name: BROWSE_CURRENT_FOLDER_NAME,
+                icon: 'folder-open',
+                callback: () => openCurrentFileFolder(this),
+            });
+            if (obsidian.Platform.isMobile)
+                this.app.workspace.onLayoutReady(() => {
+                    // The drawer button remains available if the app doesn’t expose this optional setting.
+                    try {
+                        installMobileFolderToolbar(this.app.vault, this.app.vault.getName(), this.manifest.id, window.localStorage);
+                    }
+                    catch ( /* Keep startup independent of toolbar settings. */_a) { /* Keep startup independent of toolbar settings. */ }
+                });
             // Register File Tree View
             this.registerView(this.VIEW_TYPE, (leaf) => {
                 return new FileTreeView(leaf, this);

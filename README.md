@@ -1,3 +1,7 @@
+## Current-file folder button above the keyboard — 0.1.37
+
+On mobile, the first run of this update adds **Browse Current File’s Folder** as the third item in Obsidian’s editing toolbar, without removing other buttons. It also stays in **Shortcuts → Note buttons**. You can reorder or remove it later in Obsidian’s mobile toolbar settings. If your app version does not expose the toolbar configuration to the plugin, add the same command manually there.
+
 ## Browse the current file’s folder — 0.1.36
 
 Under **Note buttons**, choose **Browse Current File’s Folder**. The window starts in the parent folder of the file open in Obsidian, not the last folder selected in Duo. Open a nearby file, enter a subfolder, go up one level, or use Back and Forward to retrace your browsing. The window does not change Duo’s selected folder or require the separate Folder Navigator plugin.
