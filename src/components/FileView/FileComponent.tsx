@@ -241,9 +241,17 @@ export function FileComponent(props: FilesProps) {
     };
 
     const toggleShowSubFolders = async () => {
-        plugin.settings.showFilesFromSubFolders = !showSubFolders;
-        await plugin.saveSettings();
-        setShowSubFolders(!showSubFolders);
+        const include = !showSubFolders;
+        plugin.settings.showFilesFromSubFolders = include;
+        try {
+            await plugin.saveSettings();
+        } catch {
+            plugin.settings.showFilesFromSubFolders = showSubFolders;
+            new Notice('Could not save the subfolder files setting.');
+            return;
+        }
+        setShowSubFolders(include);
+        new Notice(include ? 'Subfolder files: On' : 'Subfolder files: Off');
     };
 
     const copySelectedVaultFilePath = async () => {

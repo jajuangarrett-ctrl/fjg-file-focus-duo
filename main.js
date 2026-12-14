@@ -4488,9 +4488,18 @@ function FileComponent(props) {
         }));
     };
     const toggleShowSubFolders = () => __awaiter(this, void 0, void 0, function* () {
-        plugin.settings.showFilesFromSubFolders = !showSubFolders$1;
-        yield plugin.saveSettings();
-        setShowSubFolders(!showSubFolders$1);
+        const include = !showSubFolders$1;
+        plugin.settings.showFilesFromSubFolders = include;
+        try {
+            yield plugin.saveSettings();
+        }
+        catch (_a) {
+            plugin.settings.showFilesFromSubFolders = showSubFolders$1;
+            new obsidian.Notice('Could not save the subfolder files setting.');
+            return;
+        }
+        setShowSubFolders(include);
+        new obsidian.Notice(include ? 'Subfolder files: On' : 'Subfolder files: Off');
     });
     const copySelectedVaultFilePath = () => __awaiter(this, void 0, void 0, function* () {
         const activeFile = plugin.app.workspace.getActiveFile();
@@ -4524,9 +4533,9 @@ function FileComponent(props) {
         }
     });
     const executeCommandById = (commandId, unavailableNotice) => __awaiter(this, void 0, void 0, function* () {
-        var _a;
+        var _b;
         const commands = plugin.app.commands;
-        if (!((_a = commands === null || commands === void 0 ? void 0 : commands.commands) === null || _a === void 0 ? void 0 : _a[commandId]) || !(commands === null || commands === void 0 ? void 0 : commands.executeCommandById)) {
+        if (!((_b = commands === null || commands === void 0 ? void 0 : commands.commands) === null || _b === void 0 ? void 0 : _b[commandId]) || !(commands === null || commands === void 0 ? void 0 : commands.executeCommandById)) {
             new obsidian.Notice(unavailableNotice);
             return false;
         }

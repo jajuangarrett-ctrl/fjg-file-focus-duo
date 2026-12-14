@@ -76,8 +76,13 @@ const assert = require('node:assert/strict');
   await run('folder-sort'); assert.ok((await inspect(()=>window.lastMenu.map(m=>m.title))).includes('Folder Name (A to Z)'));
   await run('file-sort'); assert.ok((await inspect(()=>window.lastMenu.map(m=>m.title))).includes('Reverse Order'));
   const sub = panel.locator('[data-action-id="subfolders"]');
-  const subLabel = await sub.getAttribute('aria-label');
-  await run('subfolders'); assert.notEqual(await sub.getAttribute('aria-label'),subLabel);
+  const originallyIncluded = await inspect(() => window.fixture.plugin.settings.showFilesFromSubFolders);
+  for (const include of [!originallyIncluded, originallyIncluded]) {
+    await run('subfolders');
+    await page.waitForFunction(state => window.notices.at(-1) === `Subfolder files: ${state ? 'On' : 'Off'}`, include);
+    assert.equal(await sub.getAttribute('aria-label'), `${include ? 'Hide' : 'Include'} files from subfolders`);
+    assert.equal(await inspect(() => window.fixture.plugin.settings.showFilesFromSubFolders),include);
+  }
   await run('settings'); assert.equal(await inspect(()=>window.settingsTab),'fjg-file-focus-duo');
   await run('pin'); assert.equal(await inspect(()=>window.shortcutPanePinned),true);
   for (const name of ['recent','bookmarks']) {
