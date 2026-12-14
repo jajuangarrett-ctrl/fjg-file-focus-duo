@@ -17,7 +17,7 @@ function folder(name:string,parent:TFolder){const f=new TFolder();f.name=name;f.
 function file(name:string,parent:TFolder,extension='md'){const f=new TFile();f.extension=extension;f.name=name+'.'+extension;f.basename=name;f.path=(parent.isRoot()?'':parent.path+'/')+f.name;f.parent=parent;parent.children.push(f);map.set(f.path,f);return f;}
 const projects=folder('Projects',root);const child=folder('Subfolder',projects);folder('Archive',root);
 for(let i=0;i<3000;i++)file(`Note ${String(i).padStart(4,'0')}`,projects);
-file('Child note',child);file('Visible text file',projects,'txt');file('Root note',root);file('__init__',projects,'py');file('__init__.cpython-314',projects,'pyc');
+file('Child note',child);file('Sibling note',child);file('Visible text file',projects,'txt');file('Root note',root);file('__init__',projects,'py');file('__init__.cpython-314',projects,'pyc');
 const htmlSamples=folder('Sample pages',root);
 const htmlSources=new Map<string,string>();
 for(const [name,ext,source] of [

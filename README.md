@@ -1,3 +1,7 @@
+## Browse the current file’s folder — 0.1.36
+
+Under **Note buttons**, choose **Browse Current File’s Folder**. The window starts in the parent folder of the file open in Obsidian, not the last folder selected in Duo. Open a nearby file, enter a subfolder, go up one level, or use Back and Forward to retrace your browsing. The window does not change Duo’s selected folder or require the separate Folder Navigator plugin.
+
 ## Current file shortcuts and sorting icons — 0.1.34
 
 **Copy Current File Path** copies the open file’s vault-relative path. **Copy Current File’s Folder Path** copies just its parent folder. These, Copy Page Text, Refresh Note Properties, and Quick Format no longer use an old highlight in the sidebar. When no file is open, the shortcuts do not guess. The sort shortcuts use Obsidian’s registered icon names, and the Close Pane shortcut has an X. On mobile, the desktop-only Follow action is replaced by a shortcut to reveal the current file.

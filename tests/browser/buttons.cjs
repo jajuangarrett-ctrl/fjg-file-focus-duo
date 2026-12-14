@@ -10,7 +10,7 @@ await page.waitForTimeout(250);
 async function open(){await page.getByRole('button',{name:'All File Focus buttons',exact:true}).click();}
 const sheet=page.locator('.duo-all-buttons');
 await open();
-const expected=['home','folder-navigator','brief','tasks','agenda','voice','dashboard','new-folder','folder-tags','omnisearch','follow','folder-sort','folder-path','collapse','expand','search','new-note','delete-note','quick-format','properties','move-note','auto-title','semantic-links','copy-text','copy-path','file-sort','back','folders','root','recent','bookmarks'];
+const expected=['home','folder-navigator','brief','tasks','agenda','voice','dashboard','new-folder','folder-tags','omnisearch','follow','folder-sort','folder-path','collapse','expand','search','new-note','delete-note','quick-format','properties','move-note','auto-title','semantic-links','copy-text','browse-current-folder','copy-path','file-sort','back','folders','root','recent','bookmarks'];
 for(const id of expected)assert.equal(await sheet.locator(`[data-action-id="${id}"]`).count(),1,`Missing button ${id}`);
 assert.ok((await sheet.locator('button').evaluateAll(bs=>bs.every(b=>b.getBoundingClientRect().height>=44))));
 assert.equal(await sheet.locator('[data-action-id="folder-navigator"]').count(),1);

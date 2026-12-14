@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Notice, TFile, requestUrl } from 'obsidian';
+import { Notice, TFile, TFolder, requestUrl } from 'obsidian';
 import Dropzone from 'react-dropzone';
 import * as Icons from 'utils/icons';
 import FileTreeAlternativePlugin from 'main';
@@ -16,6 +16,8 @@ import LazyLoad from 'react-lazy-load';
 import { DuoActionsRef } from 'components/MainView/duoActions';
 import { VirtualFiles } from 'components/MainView/VirtualFiles';
 import { useVerifiedHtmlFiles } from 'hooks/useVerifiedHtmlFiles';
+
+import { CurrentFileFolderModal } from './CurrentFileFolderModal';
 
 interface FilesProps {
     plugin: FileTreeAlternativePlugin;
@@ -254,6 +256,15 @@ export function FileComponent(props: FilesProps) {
         new Notice(include ? 'Subfolder files: On' : 'Subfolder files: Off');
     };
 
+    const browseCurrentFileFolder = () => {
+        const file = plugin.app.workspace.getActiveFile();
+        if (!(file instanceof TFile) || !(file.parent instanceof TFolder)) {
+            new Notice('Open a file first to browse its folder.');
+            return;
+        }
+        new CurrentFileFolderModal(plugin, file.parent, file).open();
+    };
+
     const copySelectedVaultFilePath = async () => {
         const activeFile = plugin.app.workspace.getActiveFile();
         const filePath = activeFile?.path;
@@ -405,6 +416,7 @@ export function FileComponent(props: FilesProps) {
         { id: 'auto-title', title: 'Generate Note Title', run: generateAutoTitle },
         { id: 'semantic-links', title: 'Open Semantic Link Suggestions', run: openSemanticLinkSuggestions },
         { id: 'copy-text', title: 'Copy Page Text Without Properties', run: copySelectedNotePageText },
+        { id: 'browse-current-folder', title: 'Browse Current File’s Folder', run: browseCurrentFileFolder },
         { id: 'copy-path', title: 'Copy Current File Path', run: copySelectedVaultFilePath },
         { id: 'subfolders', title: `${showSubFolders ? 'Hide' : 'Include'} files from subfolders`, visible: plugin.settings.showFilesFromSubFoldersButton, run: toggleShowSubFolders },
         { id: 'file-sort', title: 'File sorting options', run: (e) => FileViewHandlers.sortFileListClickHandle({ e, plugin, forceUpdate }) },

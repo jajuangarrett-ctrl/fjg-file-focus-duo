@@ -1578,3 +1578,15 @@ body:has(> .menu:not([hidden]):not(.is-hidden)) .fjgduo-vault-live-restore-dock 
 .fjg-chat-copy-feedback { font-size:var(--font-ui-small, 13px); color:var(--text-muted); }
 .fjg-chat-copy-buffer { position:fixed; inset:0 auto auto 0; opacity:0; pointer-events:none; width:1px; height:1px; font-size:16px; }
 .fjg-chat-manual-copy { width:100%; font-size:16px; }
+
+/* The current file folder browser is independent of the Duo sidebar. */
+.duo-current-folder-modal { width:min(600px, calc(100vw - 24px)); }
+.duo-current-folder-modal .modal-content { display:flex; flex-direction:column; gap:8px; min-height:0; }
+.duo-current-folder-path { margin:0; overflow-wrap:anywhere; color:var(--text-muted); }
+.duo-current-folder-nav { display:flex; flex-wrap:wrap; gap:6px; }
+.duo-current-folder-modal input { width:100%; font-size:max(16px, 1em); }
+.duo-current-folder-results { min-height:0; max-height:52vh; max-height:52dvh; overflow:auto; overscroll-behavior:contain; }
+.duo-current-folder-results .duo-current-folder-row { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; min-height:44px; height:auto; padding:6px 8px; background:transparent; box-shadow:none; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+.duo-current-folder-row + .duo-current-folder-row { border-top:1px solid var(--background-modifier-border); }
+.duo-current-folder-row span { flex:none; font-size:var(--font-ui-smaller, 12px); color:var(--text-muted); }
+.duo-current-folder-row[aria-current="true"], .duo-current-folder-row:hover { background:var(--background-modifier-hover); }

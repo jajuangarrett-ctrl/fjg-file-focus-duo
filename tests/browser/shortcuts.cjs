@@ -10,7 +10,7 @@ const assert=require('assert/strict');
   await page.evaluate(({width,height})=>{document.body.classList.add('is-mobile');const p=document.getElementById('panel');p.style.width=width+'px';p.style.height=height+'px';},{width,height});
   const panel=page.getByRole('region',{name:'File Focus shortcuts'});
   await panel.waitFor();
-  for(const id of ['home','brief','tasks','agenda','voice','dashboard','new-folder','folder-tags','omnisearch','follow','folder-sort','folder-path','collapse','expand','search','new-note','delete-note','quick-format','properties','move-note','auto-title','semantic-links','copy-text','copy-path','file-sort','back','folders','root','recent','bookmarks']) assert.equal(await panel.locator(`[data-action-id="${id}"]`).count(),1,id);
+  for(const id of ['home','brief','tasks','agenda','voice','dashboard','new-folder','folder-tags','omnisearch','follow','folder-sort','folder-path','collapse','expand','search','new-note','delete-note','quick-format','properties','move-note','auto-title','semantic-links','copy-text','browse-current-folder','copy-path','file-sort','back','folders','root','recent','bookmarks']) assert.equal(await panel.locator(`[data-action-id="${id}"]`).count(),1,id);
   assert.ok(await panel.locator('button').evaluateAll(bs=>bs.every(b=>b.getBoundingClientRect().height===44 && b.getBoundingClientRect().width===44)));
   assert.deepEqual(await panel.getByRole('heading').allTextContents(),['Navigation','Folder buttons','Pane','Note buttons']);
   const allActions=await panel.locator('[data-action-id]').evaluateAll(buttons=>buttons.map(b=>({

@@ -8,7 +8,7 @@ const icons: Record<string,string> = {
     'folder-sort':'arrow-down-az', 'folder-path':'copy', collapse:'chevrons-up', expand:'chevrons-down',
     search:'search', 'new-note':'file-plus', 'delete-note':'trash', 'quick-format':'wand-sparkles', reveal:'locate-fixed',
     properties:'refresh-cw', 'move-note':'folder-input', 'auto-title':'type', 'semantic-links':'link',
-    'copy-text':'clipboard', 'copy-path':'copy', subfolders:'folders', 'file-sort':'arrow-down-az',
+    'copy-text':'clipboard', 'browse-current-folder':'folder-open', 'copy-path':'copy', subfolders:'folders', 'file-sort':'arrow-down-az',
 };
 
 const paneIcons: Record<string,string> = { 'clear-focus':'focus', settings:'settings', pin:'pin' };

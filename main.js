@@ -4307,6 +4307,145 @@ function useVerifiedHtmlFiles(vault, files) {
     }), [files, candidates, classifier, revision, checked]);
 }
 
+const PAGE_SIZE = 80;
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+/** Local, read-only browse window. Does not change the sidebar's selected folder. */
+class CurrentFileFolderModal extends obsidian.Modal {
+    constructor(plugin, folder, source) {
+        super(plugin.app);
+        this.plugin = plugin;
+        this.source = source;
+        this.position = 0;
+        this.limit = PAGE_SIZE;
+        this.closed = false;
+        this.history = [folder];
+        this.modalEl.classList.add('fjgduo-modal', 'duo-current-folder-modal');
+        this.modalEl.dataset.ignoreSwipe = 'true';
+    }
+    get folder() { return this.history[this.position]; }
+    onOpen() {
+        this.titleEl.textContent = 'Browse current file’s folder';
+        const doc = this.contentEl.ownerDocument;
+        this.pathLabel = doc.createElement('p');
+        this.pathLabel.className = 'duo-current-folder-path';
+        this.pathLabel.setAttribute('aria-live', 'polite');
+        const nav = doc.createElement('div');
+        nav.className = 'duo-current-folder-nav';
+        this.back = this.button(nav, 'Back', () => this.step(-1));
+        this.forward = this.button(nav, 'Forward', () => this.step(1));
+        this.up = this.button(nav, 'Up one folder', () => { if (this.folder.parent)
+            this.enter(this.folder.parent); });
+        this.search = doc.createElement('input');
+        this.search.type = 'search';
+        this.search.placeholder = 'Filter this folder…';
+        this.search.setAttribute('aria-label', 'Filter this folder');
+        this.search.addEventListener('input', () => { this.limit = PAGE_SIZE; this.render(true); });
+        this.results = doc.createElement('div');
+        this.results.className = 'duo-current-folder-results';
+        this.contentEl.append(this.pathLabel, nav, this.search, this.results);
+        this.render(true);
+    }
+    onClose() {
+        this.closed = true;
+        this.contentEl.replaceChildren();
+    }
+    button(host, title, run) {
+        const button = host.ownerDocument.createElement('button');
+        button.type = 'button';
+        button.textContent = title;
+        button.addEventListener('click', run);
+        host.appendChild(button);
+        return button;
+    }
+    exists(folder) {
+        return folder.isRoot() ? this.app.vault.getRoot() === folder
+            : this.app.vault.getAbstractFileByPath(folder.path) === folder;
+    }
+    step(direction) {
+        let next = this.position + direction;
+        while (next >= 0 && next < this.history.length && !this.exists(this.history[next]))
+            next += direction;
+        if (next < 0 || next >= this.history.length)
+            return;
+        this.position = next;
+        this.reset();
+    }
+    enter(folder) {
+        if (!this.exists(folder)) {
+            new obsidian.Notice('That folder is no longer available.');
+            this.render(true);
+            return;
+        }
+        this.history.splice(this.position + 1, this.history.length, folder);
+        this.position++;
+        this.reset();
+    }
+    reset() {
+        this.limit = PAGE_SIZE;
+        this.search.value = '';
+        this.render(true);
+    }
+    render(resetScroll) {
+        if (this.closed)
+            return;
+        const folder = this.folder;
+        this.pathLabel.textContent = folder.isRoot() ? 'Vault root' : folder.path;
+        this.back.disabled = !this.history.slice(0, this.position).some(item => this.exists(item));
+        this.forward.disabled = !this.history.slice(this.position + 1).some(item => this.exists(item));
+        this.up.disabled = !folder.parent || !this.exists(folder.parent);
+        const previousScroll = resetScroll ? 0 : this.results.scrollTop;
+        this.results.replaceChildren();
+        const query = this.search.value.trim().toLocaleLowerCase();
+        const excludedFolders = settingListToArray(this.plugin.settings.excludedFolders);
+        const excludedExtensions = settingListToArray(this.plugin.settings.excludedExtensions);
+        const entries = this.exists(folder) ? folder.children.filter(item => {
+            if (!item.name.toLocaleLowerCase().includes(query))
+                return false;
+            if (item instanceof obsidian.TFolder)
+                return !shouldExcludeFolder(item, this.plugin, excludedFolders);
+            return item instanceof obsidian.TFile && !shouldExcludeFile({ file: item, plugin: this.plugin, excludedFolders, excludedExtensions });
+        }).sort((a, b) => Number(b instanceof obsidian.TFolder) - Number(a instanceof obsidian.TFolder) || byName.compare(a.name, b.name)) : [];
+        for (const entry of entries.slice(0, this.limit))
+            this.addRow(entry);
+        if (entries.length > this.limit)
+            this.button(this.results, 'Show more', () => { this.limit += PAGE_SIZE; this.render(false); });
+        if (!entries.length)
+            this.results.textContent = !this.exists(folder) ? 'This folder is no longer available.' : query ? 'No matching files or folders.' : 'No visible files or folders.';
+        this.results.scrollTop = previousScroll;
+    }
+    addRow(entry) {
+        const folder = entry instanceof obsidian.TFolder;
+        const button = this.button(this.results, entry.name, () => {
+            if (entry instanceof obsidian.TFolder)
+                this.enter(entry);
+            else if (entry instanceof obsidian.TFile)
+                this.openFile(entry);
+        });
+        button.className = 'duo-current-folder-row';
+        button.setAttribute('aria-label', `Open ${folder ? 'folder' : 'file'}: ${entry.name}`);
+        const badge = button.ownerDocument.createElement('span');
+        badge.textContent = folder ? 'Folder ›' : entry === this.source ? 'Current file' : '';
+        if (entry === this.source)
+            button.setAttribute('aria-current', 'true');
+        if (badge.textContent)
+            button.appendChild(badge);
+    }
+    openFile(file) {
+        if (this.app.vault.getAbstractFileByPath(file.path) !== file || file.parent !== this.folder) {
+            new obsidian.Notice('That file is no longer in this folder.');
+            this.render(true);
+            return;
+        }
+        this.close();
+        if (file === this.app.workspace.getActiveFile())
+            return;
+        if (obsidian.Platform.isMobile)
+            void openMobileFolderFile(this.app, file.path);
+        else
+            void this.app.workspace.getLeaf('tab').openFile(file).catch(() => new obsidian.Notice('Could not open that file.'));
+    }
+}
+
 const SEMANTIC_LINK_SUGGESTIONS_COMMAND_ID = 'semantic-graph-builder:open-link-suggestions';
 const AUTO_TITLE_COMMAND_ID = 'auto-title:generate-title';
 const DELETE_CURRENT_FILE_COMMAND_ID$1 = 'app:delete-file';
@@ -4501,6 +4640,14 @@ function FileComponent(props) {
         setShowSubFolders(include);
         new obsidian.Notice(include ? 'Subfolder files: On' : 'Subfolder files: Off');
     });
+    const browseCurrentFileFolder = () => {
+        const file = plugin.app.workspace.getActiveFile();
+        if (!(file instanceof obsidian.TFile) || !(file.parent instanceof obsidian.TFolder)) {
+            new obsidian.Notice('Open a file first to browse its folder.');
+            return;
+        }
+        new CurrentFileFolderModal(plugin, file.parent, file).open();
+    };
     const copySelectedVaultFilePath = () => __awaiter(this, void 0, void 0, function* () {
         const activeFile = plugin.app.workspace.getActiveFile();
         const filePath = activeFile === null || activeFile === void 0 ? void 0 : activeFile.path;
@@ -4642,6 +4789,7 @@ function FileComponent(props) {
             { id: 'auto-title', title: 'Generate Note Title', run: generateAutoTitle },
             { id: 'semantic-links', title: 'Open Semantic Link Suggestions', run: openSemanticLinkSuggestions },
             { id: 'copy-text', title: 'Copy Page Text Without Properties', run: copySelectedNotePageText },
+            { id: 'browse-current-folder', title: 'Browse Current File’s Folder', run: browseCurrentFileFolder },
             { id: 'copy-path', title: 'Copy Current File Path', run: copySelectedVaultFilePath },
             { id: 'subfolders', title: `${showSubFolders$1 ? 'Hide' : 'Include'} files from subfolders`, visible: plugin.settings.showFilesFromSubFoldersButton, run: toggleShowSubFolders },
             { id: 'file-sort', title: 'File sorting options', run: (e) => sortFileListClickHandle({ e, plugin, forceUpdate }) },
@@ -5091,7 +5239,7 @@ const icons = {
     'folder-sort': 'arrow-down-az', 'folder-path': 'copy', collapse: 'chevrons-up', expand: 'chevrons-down',
     search: 'search', 'new-note': 'file-plus', 'delete-note': 'trash', 'quick-format': 'wand-sparkles', reveal: 'locate-fixed',
     properties: 'refresh-cw', 'move-note': 'folder-input', 'auto-title': 'type', 'semantic-links': 'link',
-    'copy-text': 'clipboard', 'copy-path': 'copy', subfolders: 'folders', 'file-sort': 'arrow-down-az',
+    'copy-text': 'clipboard', 'browse-current-folder': 'folder-open', 'copy-path': 'copy', subfolders: 'folders', 'file-sort': 'arrow-down-az',
 };
 const paneIcons = { 'clear-focus': 'focus', settings: 'settings', pin: 'pin' };
 /** A searchable home for the original toolbar actions, without taking space from file rows. */
