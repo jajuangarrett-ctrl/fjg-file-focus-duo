@@ -1,4 +1,4 @@
-import { handleResultFolderGesture, type BrowseResultFolder } from './result-folder';
+import { addResultFolderButton, handleResultFolderGesture, type BrowseResultFolder } from './result-folder';
 import type { OpenedVaultResult } from './objective-card';
 import { Modal, Notice, type App } from 'obsidian';
 import { SupersededVoiceNavigation, UnsupportedVoiceNote } from './desktop-workspace';
@@ -68,6 +68,7 @@ export class VaultSearchResultsList {
           else new Notice(message);
         } finally { if (id === this.requestID) this.opening = false; }
       });
+      addResultFolderButton(item, entry.path, this.browse);
       item.createEl('div', { text: entry.path, cls: 'fjg-vault-search-path' });
       if (entry.excerpt) item.createEl('p', { text: entry.excerpt, cls: 'fjg-vault-search-excerpt' });
     }

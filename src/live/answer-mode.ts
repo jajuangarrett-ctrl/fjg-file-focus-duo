@@ -1,4 +1,4 @@
-import { addMobileResultFolderButton, handleResultFolderGesture, type BrowseResultFolder } from './result-folder';
+import { addResultFolderButton, handleResultFolderGesture, type BrowseResultFolder } from './result-folder';
 import { mountCopyAnswer } from "./chat-controls";
 import type { VaultAnswer, VaultChatMode } from "./vault-tools";
 
@@ -38,7 +38,7 @@ export function appendVaultAnswer(parent: HTMLElement, result: VaultAnswer, open
     button.addEventListener('click', (event) => {
       if (!handleResultFolderGesture(event, source.path, browse)) void open(source.path).catch(onError);
     });
-    addMobileResultFolderButton(item, source.path, browse);
+    addResultFolderButton(item, source.path, browse);
     item.createEl('blockquote', {text:source.quote});
   }
 }

@@ -1,4 +1,4 @@
-import { addMobileResultFolderButton, handleResultFolderGesture, resultFolderBrowser } from './result-folder';
+import { addResultFolderButton, handleResultFolderGesture, resultFolderBrowser } from './result-folder';
 import { mountChatControls } from "./chat-controls";
 import { getChatBackend } from "./backend-profile";
 import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
@@ -633,7 +633,7 @@ export class VaultVoiceModal extends Modal {
       if (handleResultFolderGesture(event, path, this.browseResultFolder)) return;
       void this.showNote(path).then(() => this.session?.selectedNote(path)).catch(() => this.status.setText('The source note could not be opened.'));
     });
-    addMobileResultFolderButton(this.sources, path, this.browseResultFolder);
+    addResultFolderButton(this.sources, path, this.browseResultFolder);
   }
   private async showNote(path: string): Promise<OpenedVaultResult> {
     const canPresent = () => !this.closed && this.presentation !== 'closing';

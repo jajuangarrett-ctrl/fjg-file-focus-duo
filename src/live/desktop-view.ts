@@ -1,4 +1,4 @@
-import { addMobileResultFolderButton, handleResultFolderGesture, resultFolderBrowser } from './result-folder';
+import { addResultFolderButton, handleResultFolderGesture, resultFolderBrowser } from './result-folder';
 import { mountChatControls } from "./chat-controls";
 import { getChatBackend } from "./backend-profile";
 import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
@@ -224,7 +224,7 @@ class VaultVoicePanel {
       .then(() => { if (!this.closed) this.session?.selectedNote(path); })
       .catch((error) => { if (!this.closed && !(error instanceof SupersededVoiceNavigation)) this.status.setText('The source note could not be opened.'); });
     });
-    addMobileResultFolderButton(this.sources, path, this.browseResultFolder);
+    addResultFolderButton(this.sources, path, this.browseResultFolder);
   }
   private async showNote(path: string): Promise<OpenedVaultResult> {
     if (this.closed) throw new SupersededVoiceNavigation();

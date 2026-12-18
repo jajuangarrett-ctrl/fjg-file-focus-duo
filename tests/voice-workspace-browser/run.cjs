@@ -89,6 +89,11 @@ async function main() {
     const source = pane.locator('.fjg-vault-live-sources').getByRole('button', { name: 'Open source Notes/Review - Objective.md' });
     await source.click({ modifiers: ['Shift'] });
     assert.deepEqual((await state()).browsed, ['Objectives/Review - Objective.md', 'Notes/Review - Objective.md', 'Notes/Review - Objective.md']);
+    await pane.locator('.fjg-vault-search-list').getByRole('button', { name: 'Browse folder for Objectives/Review - Objective.md', exact: true }).click();
+    assert.equal((await state()).browsed.at(-1), 'Objectives/Review - Objective.md');
+    await pane.locator('.fjg-vault-answer-sources').getByRole('button', { name: 'Browse folder for Notes/Review - Objective.md', exact: true }).click();
+    assert.equal((await state()).browsed.at(-1), 'Notes/Review - Objective.md');
+    assert.equal((await state()).right, 'A.md');
     await page.evaluate(() => window.voiceFixture.chooseFromFolder('Notes/Review - Objective.md'));
     await page.getByText('Native note: Notes/Review - Objective.md', { exact: true }).waitFor();
     await objectiveLink.click();

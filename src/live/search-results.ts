@@ -1,4 +1,4 @@
-import { addMobileResultFolderButton, handleResultFolderGesture, type BrowseResultFolder } from './result-folder';
+import { addResultFolderButton, handleResultFolderGesture, type BrowseResultFolder } from './result-folder';
 import { Modal, Notice, type App } from 'obsidian';
 import type { VaultSearchRequest, VaultSearchResult } from './vault-tools';
 
@@ -37,7 +37,7 @@ export class VaultSearchResultsContent {
         catch { new Notice('That result could not be opened. Search again if the note moved.'); }
         finally { this.opening = false; this.onOpening(false); }
       });
-      addMobileResultFolderButton(item, entry.path, this.browse);
+      addResultFolderButton(item, entry.path, this.browse);
       item.createEl('div', { text: entry.path, cls: 'fjgduo-vault-search-path' });
       if (entry.excerpt) item.createEl('p', { text: entry.excerpt, cls: 'fjgduo-vault-search-excerpt' });
     }

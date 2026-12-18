@@ -7369,9 +7369,7 @@ function handleResultFolderGesture(event, path, browse) {
     browse(path);
     return true;
 }
-function addMobileResultFolderButton(parent, path, browse) {
-    if (!obsidian.Platform.isMobile)
-        return;
+function addResultFolderButton(parent, path, browse) {
     const button = parent.createEl('button', { cls: 'fjgduo-vault-browse-result-folder', text: 'Browse folder',
         attr: { type: 'button', 'aria-label': `Browse folder for ${path}`, 'data-ignore-swipe': '' } });
     button.addEventListener('click', (event) => {
@@ -7490,7 +7488,7 @@ function appendVaultAnswer(parent, result, open, onError, browse) {
             if (!handleResultFolderGesture(event, source.path, browse))
                 void open(source.path).catch(onError);
         });
-        addMobileResultFolderButton(item, source.path, browse);
+        addResultFolderButton(item, source.path, browse);
         item.createEl('blockquote', { text: source.quote });
     }
 }
@@ -8533,7 +8531,7 @@ class VaultSearchResultsContent {
                     this.onOpening(false);
                 }
             }));
-            addMobileResultFolderButton(item, entry.path, this.browse);
+            addResultFolderButton(item, entry.path, this.browse);
             item.createEl('div', { text: entry.path, cls: 'fjgduo-vault-search-path' });
             if (entry.excerpt)
                 item.createEl('p', { text: entry.excerpt, cls: 'fjgduo-vault-search-excerpt' });
@@ -9485,7 +9483,7 @@ class VaultVoiceModal extends obsidian.Modal {
                 return;
             void this.showNote(path).then(() => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); }).catch(() => this.status.setText('The source note could not be opened.'));
         });
-        addMobileResultFolderButton(this.sources, path, this.browseResultFolder);
+        addResultFolderButton(this.sources, path, this.browseResultFolder);
     }
     showNote(path) {
         var _a, _b;
@@ -9816,6 +9814,7 @@ class VaultSearchResultsList {
                         this.opening = false;
                 }
             }));
+            addResultFolderButton(item, entry.path, this.browse);
             item.createEl('div', { text: entry.path, cls: 'fjg-vault-search-path' });
             if (entry.excerpt)
                 item.createEl('p', { text: entry.excerpt, cls: 'fjg-vault-search-excerpt' });
@@ -10148,7 +10147,7 @@ class VaultVoicePanel {
                 .catch((error) => { if (!this.closed && !(error instanceof SupersededVoiceNavigation))
                 this.status.setText('The source note could not be opened.'); });
         });
-        addMobileResultFolderButton(this.sources, path, this.browseResultFolder);
+        addResultFolderButton(this.sources, path, this.browseResultFolder);
     }
     showNote(path) {
         return __awaiter(this, void 0, void 0, function* () {

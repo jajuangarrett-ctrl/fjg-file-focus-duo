@@ -1600,6 +1600,8 @@ body:has(> .menu:not([hidden]):not(.is-hidden)) .fjgduo-vault-live-restore-dock 
 .duo-current-folder-row[aria-current="true"], .duo-current-folder-row:hover { background:var(--background-modifier-hover); }
 
 .fjgduo-vault-browse-result-folder {
-  min-height: 44px;
+  min-height: 28px;
   margin-inline-start: 6px;
+  font-size: var(--font-ui-smaller, 12px);
 }
+.is-mobile .fjgduo-vault-browse-result-folder { min-height: 44px; }

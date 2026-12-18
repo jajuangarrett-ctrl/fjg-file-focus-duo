@@ -1,4 +1,4 @@
-import { Notice, Platform, type App } from 'obsidian';
+import { Notice, type App } from 'obsidian';
 
 const TOOLBAR_ID = 'fjg-note-navigator-toolbar';
 type OpenFile = (exactPath: string) => void | Promise<void>;
@@ -32,8 +32,7 @@ export function handleResultFolderGesture(event: MouseEvent, path: string, brows
   return true;
 }
 
-export function addMobileResultFolderButton(parent: HTMLElement, path: string, browse: BrowseResultFolder): void {
-  if (!Platform.isMobile) return;
+export function addResultFolderButton(parent: HTMLElement, path: string, browse: BrowseResultFolder): void {
   const button = parent.createEl('button', { cls: 'fjgduo-vault-browse-result-folder', text: 'Browse folder',
     attr: { type: 'button', 'aria-label': `Browse folder for ${path}`, 'data-ignore-swipe': '' } });
   button.addEventListener('click', (event) => {

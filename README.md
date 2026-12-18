@@ -169,4 +169,4 @@ In Talk to Vault, use **Hide controls** to free chat space without ending the se
 
 ### Browse the containing folder from Talk to Vault
 
-Shift-click any result, source, or citation to open that file’s containing folder in FJG Note Navigator Toolbar’s Folder Navigator. On touch, tap **Browse folder**. Normal clicks still open the item, and choosing a file inside Folder Navigator opens it beside the chat. Requires the updated FJG Note Navigator Toolbar.
+Shift-click any result, source, or citation to open that file’s containing folder in FJG Note Navigator Toolbar’s Folder Navigator. Click or tap **Browse folder** beside the result or source on desktop or mobile. Normal clicks still open the item, and choosing a file inside Folder Navigator opens it beside the chat. Requires the updated FJG Note Navigator Toolbar.
