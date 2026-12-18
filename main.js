@@ -3682,6 +3682,48 @@ function MainFolder(props) {
             } }, folderTree$1 && React.createElement(NestedFolders, { plugin: plugin, folderTree: folderTree$1 }))));
 }
 
+/** Browse the clicked entry's real parent, never the currently active editor. */
+function browseDuoFileFolder(app, path) {
+    var _a, _b, _c;
+    const file = app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof obsidian.TFile) || !(file.parent instanceof obsidian.TFolder)) {
+        new obsidian.Notice('That file is no longer available.');
+        return;
+    }
+    const navigator = (_b = (_a = app.plugins) === null || _a === void 0 ? void 0 : _a.getPlugin) === null || _b === void 0 ? void 0 : _b.call(_a, 'fjg-note-navigator-toolbar');
+    if (!(navigator === null || navigator === void 0 ? void 0 : navigator.openFolderNavigatorAtPath) && !(navigator === null || navigator === void 0 ? void 0 : navigator.openFolderNavigatorForFile)) {
+        new obsidian.Notice('Enable or update FJG Note Navigator Toolbar to browse this folder.');
+        return;
+    }
+    const showFile = (selectedPath) => __awaiter(this, void 0, void 0, function* () {
+        const selected = app.vault.getAbstractFileByPath(selectedPath);
+        if (!(selected instanceof obsidian.TFile))
+            throw new Error('That file is no longer available.');
+        if (obsidian.Platform.isMobile)
+            yield openMobileFolderFile(app, selected.path);
+        else
+            yield openFile$1({ file: TFile2OZFile(selected), app, newLeaf: false });
+    });
+    try {
+        const opened = navigator.openFolderNavigatorAtPath
+            ? navigator.openFolderNavigatorAtPath(file.parent.path, showFile)
+            : (_c = navigator.openFolderNavigatorForFile) === null || _c === void 0 ? void 0 : _c.call(navigator, file.path, showFile);
+        if (!opened)
+            new obsidian.Notice('That folder is no longer available.');
+    }
+    catch (_d) {
+        new obsidian.Notice('Folder Navigator could not open this folder.');
+    }
+}
+function handleDuoFileFolderGesture(event, app, path) {
+    if (!event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
+        return false;
+    event.preventDefault();
+    event.stopPropagation();
+    browseDuoFileFolder(app, path);
+    return true;
+}
+
 // ----> FILE TREE COMPONENT HANDLERS <----- \\
 // Function After an External File Dropped into Folder Name
 const handleOnDropFiles = (params) => {
@@ -3886,6 +3928,8 @@ const handleSearch = (params) => {
 // Handle Click Event on File - Allows Open with Cmd/Ctrl
 const openFile = (params) => {
     let { file, e, plugin, setActiveOzFile } = params;
+    if (handleDuoFileFolderGesture(e, plugin.app, file.path))
+        return;
     if (obsidian.Platform.isMobile && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
         void openMobileFolderFile(plugin.app, file.path);
         setActiveOzFile(file);
@@ -3945,6 +3989,9 @@ const mouseLeftFile = (params) => {
 const triggerContextMenu = (params) => {
     let { file, e, ozPinnedFiles, setOzPinnedFiles, plugin } = params;
     const fileMenu = new obsidian.Menu();
+    fileMenu.addItem(item => item.setTitle('Browse containing folder').setIcon('folder-search').onClick(() => {
+        browseDuoFileFolder(plugin.app, file.path);
+    }));
     let fileToTrigger = plugin.app.vault.getAbstractFileByPath(file.path);
     if (!fileToTrigger)
         return;
@@ -4931,7 +4978,7 @@ const NavFile = (props) => {
         return plugin.settings.showFileNameAsFullPath ? getFileNameAndExtension(file.path).fileName : file.basename;
     }, [plugin.settings.showFileNameAsFullPath, file.path]);
     const colorfulFileClassName = getColorfulFileClassName(file, plugin);
-    return (React.createElement("div", Object.assign({ className: 'fjgduo-nav-file' + colorfulFileClassName + (activeOzFile && activeOzFile.path === file.path ? ' is-active' : ''), key: file.path, role: "button", tabIndex: 0, "aria-label": `Open ${file.basename}`, onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') {
+    return (React.createElement("div", Object.assign({ className: 'fjgduo-nav-file' + colorfulFileClassName + (activeOzFile && activeOzFile.path === file.path ? ' is-active' : ''), key: file.path, role: "button", tabIndex: 0, "aria-label": `Open ${file.basename}`, title: "Shift-click to browse containing folder", onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             openFile({ e: e, file, plugin, setActiveOzFile });
         } }, draggable: true, onDragStart: (e) => dragStarted({
@@ -5092,7 +5139,9 @@ function RecentPanel(props) {
     if (visibleFiles.length === 0) {
         return React.createElement(EmptyState, { title: "No recent notes yet", body: "Open a few notes or canvases and they will appear here." });
     }
-    return (React.createElement("div", { className: "fjgduo-focus-panel__list" }, visibleFiles.map((entry) => (React.createElement(FocusRow, { key: entry.path, icon: entry.extension === 'canvas' ? FaProjectDiagram : BiFile, title: entry.basename, subtitle: plugin.settings.focusShowPaths ? entry.path : '', onContextMenu: event => showFocusContextMenu(plugin, { path: entry.path }, event), onClick: () => {
+    return (React.createElement("div", { className: "fjgduo-focus-panel__list" }, visibleFiles.map((entry) => (React.createElement(FocusRow, { key: entry.path, icon: entry.extension === 'canvas' ? FaProjectDiagram : BiFile, title: entry.basename, subtitle: plugin.settings.focusShowPaths ? entry.path : '', onContextMenu: event => showFocusContextMenu(plugin, { path: entry.path }, event), browsable: true, onClick: (event) => {
+            if (handleDuoFileFolderGesture(event, plugin.app, entry.path))
+                return;
             void openFilePath(entry.path);
         } })))));
 }
@@ -5111,7 +5160,9 @@ function BookmarkPanel(props) {
             } },
             React.createElement(FaArrowCircleLeft, { size: 14 }),
             React.createElement("span", null, level.title))),
-        visibleItems.length === 0 ? (React.createElement(EmptyState, { title: "No bookmarks found", body: "Try a different search." })) : (visibleItems.map((item, index) => (React.createElement(FocusRow, { key: `${getBookmarkDisplayName(plugin, item)}-${index}`, icon: getBookmarkIcon(item), title: getBookmarkDisplayName(plugin, item), subtitle: getBookmarkSubtitle(plugin, item), onContextMenu: event => showFocusContextMenu(plugin, item, event), onClick: () => {
+        visibleItems.length === 0 ? (React.createElement(EmptyState, { title: "No bookmarks found", body: "Try a different search." })) : (visibleItems.map((item, index) => (React.createElement(FocusRow, { key: `${getBookmarkDisplayName(plugin, item)}-${index}`, icon: getBookmarkIcon(item), title: getBookmarkDisplayName(plugin, item), subtitle: getBookmarkSubtitle(plugin, item), onContextMenu: event => showFocusContextMenu(plugin, item, event), browsable: item.type === 'file' && Boolean(item.path), onClick: (event) => {
+                if (item.type === 'file' && item.path && handleDuoFileFolderGesture(event, plugin.app, item.path))
+                    return;
                 if (item.type === 'group') {
                     setBookmarkStack([...bookmarkStack, { title: getBookmarkDisplayName(plugin, item), items: item.items || [] }]);
                     return;
@@ -5122,7 +5173,7 @@ function BookmarkPanel(props) {
 function FocusRow(config) {
     const Icon = config.icon;
     const press = useLongPress(event => { var _a; return (_a = config.onContextMenu) === null || _a === void 0 ? void 0 : _a.call(config, event); }, 500);
-    return (React.createElement("button", Object.assign({ type: "button", className: "fjgduo-focus-panel__row", title: config.subtitle || config.title, onClick: config.onClick, onContextMenu: event => { var _a; event.preventDefault(); (_a = config.onContextMenu) === null || _a === void 0 ? void 0 : _a.call(config, event); } }, press),
+    return (React.createElement("button", Object.assign({ type: "button", className: "fjgduo-focus-panel__row", title: config.browsable ? `${config.subtitle || config.title} · Shift-click to browse containing folder` : config.subtitle || config.title, onClick: config.onClick, onContextMenu: event => { var _a; event.preventDefault(); (_a = config.onContextMenu) === null || _a === void 0 ? void 0 : _a.call(config, event); } }, press),
         React.createElement("span", { className: "fjgduo-focus-panel__row-icon" },
             React.createElement(Icon, { size: 13 })),
         React.createElement("span", { className: "fjgduo-focus-panel__row-text" },
@@ -5219,6 +5270,8 @@ function showFocusContextMenu(plugin, item, event) {
     const menu = new obsidian.Menu();
     if (item.path) {
         const entry = plugin.app.vault.getAbstractFileByPath(item.path);
+        if (entry instanceof obsidian.TFile)
+            menu.addItem(action => action.setTitle('Browse containing folder').setIcon('folder-search').onClick(() => browseDuoFileFolder(plugin.app, entry.path)));
         if (entry instanceof obsidian.TFile)
             menu.addItem(action => action.setTitle('Reveal in File Focus Duo').onClick(() => window.dispatchEvent(new CustomEvent(eventTypes.revealFile, { detail: { file: entry } }))));
         if (entry instanceof obsidian.TFolder)

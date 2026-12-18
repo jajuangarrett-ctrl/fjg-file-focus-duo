@@ -1,3 +1,4 @@
+import { browseDuoFileFolder, handleDuoFileFolderGesture } from 'utils/browseFileFolder';
 import useLongPress from 'hooks/useLongPress';
 import { menuPosition } from 'utils/duoRuntime';
 import { openFile as openDuoFile } from 'utils/newFile';
@@ -36,7 +37,8 @@ interface FocusRowConfig {
     icon: React.ComponentType<{ className?: string; size?: number }>;
     title: string;
     subtitle?: string;
-    onClick: () => void;
+    onClick: (event: React.MouseEvent) => void;
+    browsable?: boolean;
     onContextMenu?: (event: React.MouseEvent | React.TouchEvent) => void;
 }
 
@@ -225,7 +227,9 @@ function RecentPanel(props: { plugin: FileTreeAlternativePlugin; query: string; 
                     title={entry.basename}
                     subtitle={plugin.settings.focusShowPaths ? entry.path : ''}
                     onContextMenu={event => showFocusContextMenu(plugin,{type:'file',path:entry.path},event)}
-                    onClick={() => {
+                    browsable
+                    onClick={(event) => {
+                        if (handleDuoFileFolderGesture(event, plugin.app, entry.path)) return;
                         void openFilePath(entry.path);
                     }}
                 />
@@ -275,7 +279,9 @@ function BookmarkPanel(props: {
                         title={getBookmarkDisplayName(plugin, item)}
                         subtitle={getBookmarkSubtitle(plugin, item)}
                         onContextMenu={event => showFocusContextMenu(plugin,item,event)}
-                        onClick={() => {
+                        browsable={item.type === 'file' && Boolean(item.path)}
+                        onClick={(event) => {
+                            if (item.type === 'file' && item.path && handleDuoFileFolderGesture(event, plugin.app, item.path)) return;
                             if (item.type === 'group') {
                                 setBookmarkStack([...bookmarkStack, { title: getBookmarkDisplayName(plugin, item), items: item.items || [] }]);
                                 return;
@@ -294,7 +300,7 @@ function FocusRow(config: FocusRowConfig) {
     const press=useLongPress(event => config.onContextMenu?.(event),500);
 
     return (
-        <button type="button" className="fjgduo-focus-panel__row" title={config.subtitle || config.title} onClick={config.onClick} onContextMenu={event=>{event.preventDefault();config.onContextMenu?.(event);}} {...press}>
+        <button type="button" className="fjgduo-focus-panel__row" title={config.browsable ? `${config.subtitle || config.title} · Shift-click to browse containing folder` : config.subtitle || config.title} onClick={config.onClick} onContextMenu={event=>{event.preventDefault();config.onContextMenu?.(event);}} {...press}>
             <span className="fjgduo-focus-panel__row-icon">
                 <Icon size={13} />
             </span>
@@ -391,6 +397,7 @@ function showFocusContextMenu(plugin:FileTreeAlternativePlugin,item:FocusBookmar
     const menu=new Menu();
     if(item.path){
         const entry=plugin.app.vault.getAbstractFileByPath(item.path);
+        if(entry instanceof TFile) menu.addItem(action=>action.setTitle('Browse containing folder').setIcon('folder-search').onClick(()=>browseDuoFileFolder(plugin.app,entry.path)));
         if(entry instanceof TFile) menu.addItem(action=>action.setTitle('Reveal in File Focus Duo').onClick(()=>window.dispatchEvent(new CustomEvent(eventTypes.revealFile,{detail:{file:entry}}))));
         if(entry instanceof TFolder) menu.addItem(action=>action.setTitle('Reveal folder in File Focus Duo').onClick(()=>window.dispatchEvent(new CustomEvent(eventTypes.revealFolder,{detail:{folder:entry}}))));
     }

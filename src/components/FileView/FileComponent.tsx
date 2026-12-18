@@ -665,7 +665,7 @@ const NavFile = (props: { file: OZFile; plugin: FileTreeAlternativePlugin }) => 
         <div
             className={'fjgduo-nav-file' + colorfulFileClassName + (activeOzFile && activeOzFile.path === file.path ? ' is-active' : '')}
             key={file.path}
-            role="button" tabIndex={0} aria-label={`Open ${file.basename}`}
+            role="button" tabIndex={0} aria-label={`Open ${file.basename}`} title="Shift-click to browse containing folder"
             onKeyDown={e=>{if(e.key === 'Enter'||e.key === ' '){e.preventDefault();FileViewHandlers.openFile({e:e as any,file,plugin,setActiveOzFile});}}}
             draggable
             onDragStart={(e) =>

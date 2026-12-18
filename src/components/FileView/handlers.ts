@@ -1,3 +1,4 @@
+import { browseDuoFileFolder, handleDuoFileFolderGesture } from 'utils/browseFileFolder';
 import { openMobileFolderFile } from 'utils/mobileFolderOpen';
 import { menuPosition, trashWithFallback, DuoPreview } from 'utils/duoRuntime';
 import FileTreeAlternativePlugin from 'main';
@@ -250,6 +251,7 @@ export const handleSearch = (params: {
 // Handle Click Event on File - Allows Open with Cmd/Ctrl
 export const openFile = (params: { file: OZFile; e: React.MouseEvent; plugin: FileTreeAlternativePlugin; setActiveOzFile: SetterOrUpdater<OZFile> }) => {
     let { file, e, plugin, setActiveOzFile } = params;
+    if (handleDuoFileFolderGesture(e, plugin.app, file.path)) return;
     if (Platform.isMobile && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
         void openMobileFolderFile(plugin.app, file.path);
         setActiveOzFile(file);
@@ -327,6 +329,9 @@ export const triggerContextMenu = (params: {
 }) => {
     let { file, e, ozPinnedFiles, setOzPinnedFiles, plugin } = params;
     const fileMenu = new Menu();
+    fileMenu.addItem(item => item.setTitle('Browse containing folder').setIcon('folder-search').onClick(() => {
+        browseDuoFileFolder(plugin.app, file.path);
+    }));
     let fileToTrigger = plugin.app.vault.getAbstractFileByPath(file.path);
 
     if (!fileToTrigger) return;
