@@ -1,4 +1,5 @@
 import { addResultFolderButton, handleResultFolderGesture, resultFolderBrowser } from './result-folder';
+import { openHostedVoiceResult, type VoiceSelection } from './result-destination';
 import { mountChatControls } from "./chat-controls";
 import { getChatBackend } from "./backend-profile";
 import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
@@ -68,10 +69,13 @@ export class VaultVoiceModal extends Modal {
   private lastSpeaker = '';
   private lastText?: HTMLElement;
   private plugin: FileTreeAlternativePlugin;
-  private voiceSelection: { folder: string; note: string };
+  private voiceSelection: VoiceSelection;
+  setPreviewDestination(previewResult: VoiceSelection['previewResult']): void {
+    this.voiceSelection.previewResult = previewResult;
+  }
   private release: () => void;
 
-  constructor(app: App, plugin: FileTreeAlternativePlugin, selection: { folder: string; note: string }, release: () => void) {
+  constructor(app: App, plugin: FileTreeAlternativePlugin, selection: VoiceSelection, release: () => void) {
     super(app); this.plugin = plugin; this.voiceSelection = selection; this.release = release;
   }
   openResponsive(): void {
@@ -639,6 +643,15 @@ export class VaultVoiceModal extends Modal {
     const canPresent = () => !this.closed && this.presentation !== 'closing';
     if (!canPresent()) throw new Error('Conversation closed.');
     const file = this.file(path);
+    if (this.voiceSelection.previewResult) {
+      const opened = await openHostedVoiceResult(this.voiceSelection.previewResult, file.path);
+      if (canPresent()) {
+        this.voiceSelection.note = file.path;
+        this.closeMobileResults();
+        if (this.presentation === 'shown') this.minimizeMobile(this.isWideWorkspace());
+      }
+      return opened;
+    }
     const objective = objectiveCardFor(this.app, file);
     const workspace = this.app.workspace;
     if (Platform.isMobile) {

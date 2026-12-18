@@ -7379,6 +7379,15 @@ function addResultFolderButton(parent, path, browse) {
     });
 }
 
+/** A dashboard launch owns its result destination. Never fall back to a tab. */
+function openHostedVoiceResult(preview, path) {
+    return __awaiter(this, void 0, void 0, function* () {
+        if (!(yield preview(path)))
+            throw new Error('This file is not available in Vault Control Center.');
+        return 'note';
+    });
+}
+
 let sequence = 0;
 const prefix = Math.random().toString(36).slice(2, 8);
 /** Collapse only voice/session controls, never the conversation, composer or status. */
@@ -8711,6 +8720,9 @@ function pinnedLeftVoiceBounds(root, drawer, viewport) {
 }
 
 class VaultVoiceModal extends obsidian.Modal {
+    setPreviewDestination(previewResult) {
+        this.voiceSelection.previewResult = previewResult;
+    }
     constructor(app, plugin, selection, release) {
         super(app);
         this.closed = false;
@@ -9492,6 +9504,16 @@ class VaultVoiceModal extends obsidian.Modal {
             if (!canPresent())
                 throw new Error('Conversation closed.');
             const file = this.file(path);
+            if (this.voiceSelection.previewResult) {
+                const opened = yield openHostedVoiceResult(this.voiceSelection.previewResult, file.path);
+                if (canPresent()) {
+                    this.voiceSelection.note = file.path;
+                    this.closeMobileResults();
+                    if (this.presentation === 'shown')
+                        this.minimizeMobile(this.isWideWorkspace());
+                }
+                return opened;
+            }
             const objective = objectiveCardFor(this.app, file);
             const workspace = this.app.workspace;
             if (obsidian.Platform.isMobile) {
@@ -10178,6 +10200,9 @@ class VaultVoicePanel {
 }
 /** Desktop is a native root ItemView, independent of the real note container. */
 class VaultVoiceView extends obsidian.ItemView {
+    setPreviewDestination(previewResult) {
+        this.previewResult = previewResult;
+    }
     constructor(leaf, plugin, release) {
         super(leaf);
         this.plugin = plugin;
@@ -10187,6 +10212,7 @@ class VaultVoiceView extends obsidian.ItemView {
     getDisplayText() { return 'Talk to your vault'; }
     getIcon() { return 'mic'; }
     attachConversation(anchor, selection) {
+        this.setPreviewDestination(selection.previewResult);
         if (this.panel)
             return;
         this.contentEl.empty();
@@ -10196,6 +10222,8 @@ class VaultVoiceView extends obsidian.ItemView {
         title.createEl('button', { text: 'Close chat' }).addEventListener('click', () => this.leaf.detach());
         const notePane = this.notePane = new DesktopVoiceNotePane(this.app.workspace, this.leaf, anchor);
         this.panel = new VaultVoicePanel(this.app, this.plugin, selection, (file) => {
+            if (this.previewResult)
+                return openHostedVoiceResult(this.previewResult, file.path);
             if (!hasDesktopVoiceFileView(this.app, file))
                 return Promise.reject(new UnsupportedVoiceNote());
             return notePane.open(file, path => this.app.vault.getAbstractFileByPath(path) === file, () => objectiveCardFor(this.app, file));
@@ -11330,6 +11358,7 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
             return;
         }
         if (this.vaultVoiceModal) {
+            this.vaultVoiceModal.setPreviewDestination(selection.previewResult);
             this.vaultVoiceModal.restoreChat();
             return;
         }
@@ -11361,6 +11390,9 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
             let created = null;
             try {
                 if (this.desktopVoiceLeaf) {
+                    const view = this.desktopVoiceLeaf.view;
+                    if (view instanceof VaultVoiceView)
+                        view.setPreviewDestination(selection.previewResult);
                     yield workspace.revealLeaf(this.desktopVoiceLeaf);
                     return;
                 }

@@ -1,4 +1,5 @@
 import { addResultFolderButton, handleResultFolderGesture, resultFolderBrowser } from './result-folder';
+import { openHostedVoiceResult, type VoiceSelection } from './result-destination';
 import { mountChatControls } from "./chat-controls";
 import { getChatBackend } from "./backend-profile";
 import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
@@ -249,13 +250,18 @@ class VaultVoicePanel {
 export class VaultVoiceView extends ItemView {
   private panel?: VaultVoicePanel;
   private notePane?: DesktopVoiceNotePane;
+  private previewResult?: VoiceSelection['previewResult'];
+  setPreviewDestination(previewResult: VoiceSelection['previewResult']): void {
+    this.previewResult = previewResult;
+  }
   constructor(leaf: WorkspaceLeaf, private plugin: FileTreeAlternativePlugin, private release: (leaf: WorkspaceLeaf) => void) { super(leaf); }
 
   getViewType(): string { return VAULT_VOICE_VIEW_TYPE; }
   getDisplayText(): string { return 'Talk to your vault'; }
   getIcon(): string { return 'mic'; }
 
-  attachConversation(anchor: WorkspaceLeaf, selection: { folder: string; note: string }): void {
+  attachConversation(anchor: WorkspaceLeaf, selection: VoiceSelection): void {
+    this.setPreviewDestination(selection.previewResult);
     if (this.panel) return;
     this.contentEl.empty();
     this.contentEl.addClass('fjg-vault-live-pane');
@@ -264,6 +270,7 @@ export class VaultVoiceView extends ItemView {
     title.createEl('button', { text: 'Close chat' }).addEventListener('click', () => this.leaf.detach());
     const notePane = this.notePane = new DesktopVoiceNotePane(this.app.workspace, this.leaf, anchor);
     this.panel = new VaultVoicePanel(this.app, this.plugin, selection, (file) => {
+      if (this.previewResult) return openHostedVoiceResult(this.previewResult, file.path);
       if (!hasDesktopVoiceFileView(this.app, file)) return Promise.reject(new UnsupportedVoiceNote());
       return notePane.open(file, path => this.app.vault.getAbstractFileByPath(path) === file, () => objectiveCardFor(this.app, file));
     });

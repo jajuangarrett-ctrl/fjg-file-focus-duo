@@ -11,6 +11,7 @@ import { getPageText } from 'utils/noteContent';
 import { DebouncedBatchQueue, getMobilePerformancePolicy } from './mobilePerformance';
 import { VaultVoiceModal } from './live/modal';
 import { VaultVoiceView } from './live/desktop-view';
+import type { VoiceSelection } from './live/result-destination';
 import { desktopVoiceAnchor, VAULT_VOICE_VIEW_TYPE } from './live/desktop-workspace';
 import { FoldLayoutController, type FoldPose } from './foldLayout';
 import { openCurrentFileFolder } from './components/FileView/CurrentFileFolderModal';
@@ -433,10 +434,10 @@ export default class FileTreeAlternativePlugin extends Plugin {
         }
     }
 
-    openVaultVoice(selection = { folder: '', note: '' }): void {
+    openVaultVoice(selection: VoiceSelection = { folder: '', note: '' }): void {
         if (this.voiceUnloading) return;
         if (!Platform.isMobile) { void this.openDesktopVaultVoice(selection); return; }
-        if (this.vaultVoiceModal) { this.vaultVoiceModal.restoreChat(); return; }
+        if (this.vaultVoiceModal) { this.vaultVoiceModal.setPreviewDestination(selection.previewResult); this.vaultVoiceModal.restoreChat(); return; }
         const modal = new VaultVoiceModal(this.app, this, selection, () => {
             if (this.vaultVoiceModal === modal) this.vaultVoiceModal = null;
         });
@@ -449,13 +450,15 @@ export default class FileTreeAlternativePlugin extends Plugin {
         }
     }
 
-    private async openDesktopVaultVoice(selection: { folder: string; note: string }): Promise<void> {
+    private async openDesktopVaultVoice(selection: VoiceSelection): Promise<void> {
         if (this.desktopVoiceOpening) return;
         const workspace = this.app.workspace;
         this.desktopVoiceOpening = true;
         let created: WorkspaceLeaf | null = null;
         try {
             if (this.desktopVoiceLeaf) {
+                const view = this.desktopVoiceLeaf.view;
+                if (view instanceof VaultVoiceView) view.setPreviewDestination(selection.previewResult);
                 await workspace.revealLeaf(this.desktopVoiceLeaf);
                 return;
             }
