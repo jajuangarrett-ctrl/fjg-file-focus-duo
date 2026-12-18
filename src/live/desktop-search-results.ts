@@ -1,3 +1,4 @@
+import { handleResultFolderGesture, type BrowseResultFolder } from './result-folder';
 import type { OpenedVaultResult } from './objective-card';
 import { Modal, Notice, type App } from 'obsidian';
 import { SupersededVoiceNavigation, UnsupportedVoiceNote } from './desktop-workspace';
@@ -16,7 +17,7 @@ export class VaultSearchResultsList {
   private statusText = '';
 
   constructor(private root: HTMLElement, private result: VaultSearchResult, private request: VaultSearchRequest,
-    private choose: Choose, private more: More, private inline: boolean) {
+    private choose: Choose, private more: More, private inline: boolean, private browse: BrowseResultFolder) {
     this.update(result, request);
   }
 
@@ -41,9 +42,10 @@ export class VaultSearchResultsList {
     for (const entry of this.entries.values()) {
       const item = list.createEl('li');
       const title = entry.path.split('/').pop() || entry.path;
-      const link = item.createEl('a', { text: title, href: '#', cls: 'internal-link', attr: { 'data-href': entry.path, 'aria-label': `Open ${entry.path}` } });
+      const link = item.createEl('a', { text: title, href: '#', cls: 'internal-link', attr: { 'data-href': entry.path, 'aria-label': `Open ${entry.path}`, title: 'Shift-click to browse folder' } });
       if (entry.path === this.activePath) link.setAttribute('aria-current', 'true');
       link.addEventListener('click', async (event) => {
+        if (handleResultFolderGesture(event, entry.path, this.browse)) return;
         event.preventDefault(); event.stopPropagation();
         if (!this.inline && this.opening) return;
         this.opening = true;
@@ -90,7 +92,7 @@ export class VaultSearchResultsList {
 export class VaultSearchResultsModal extends Modal {
   private list?: VaultSearchResultsList;
   constructor(app: App, private result: VaultSearchResult, private request: VaultSearchRequest, private choose: Choose,
-    private more: More, private release: () => void) { super(app); }
+    private more: More, private release: () => void, private browse: BrowseResultFolder) { super(app); }
   onOpen(): void {
     this.modalEl.addClass('fjg-vault-search-modal');
     this.titleEl.setText('Choose a search result');
@@ -98,7 +100,7 @@ export class VaultSearchResultsModal extends Modal {
       const opened = await this.choose(path);
       this.close();
       return opened;
-    }, this.more, false);
+    }, this.more, false, this.browse);
   }
   onClose(): void { this.release(); }
   update(result: VaultSearchResult, request: VaultSearchRequest): void {

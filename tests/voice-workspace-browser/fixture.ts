@@ -1,6 +1,8 @@
-import { TFile } from 'obsidian';
+import { Platform, TFile } from 'obsidian';
 import FileFocusPlugin from '../../src/main';
 import { VaultVoiceView } from '../../src/live/desktop-view';
+import { VaultSearchResultsContent } from '../../src/live/search-results';
+import { resultFolderBrowser } from '../../src/live/result-folder';
 import { VAULT_VOICE_VIEW_TYPE } from '../../src/live/desktop-workspace';
 
 const w = window as any;
@@ -23,6 +25,9 @@ for (const path of notes) {
   f.name = path; f.path = path; f.extension = path.split('.').pop()!;
   files.set(path, f);
 }
+const browsed: string[] = [];
+let folderNavigatorEnabled = true;
+let openFromFolder: ((path: string) => void | Promise<void>) | undefined;
 const requests: string[] = [], selectedPaths: string[] = [];
 let ends = 0, disposes = 0, launches = 0;
 class Leaf {
@@ -114,6 +119,13 @@ let objectiveManagerEnabled = true;
 app.plugins = { getPlugin: (id: string) => id === 'fjg-task-manager' && objectiveManagerEnabled ? {
   resolveVoiceObjective: (file: TFile) => file === files.get(objectivePath) ? 'objective-1' : undefined,
   showVoiceObjective: (leaf: Leaf, objectiveId: string) => leaf.setViewState({ type: 'fjg-task-manager-objective-card', state: { objectiveId } }),
+} : id === 'fjg-note-navigator-toolbar' && folderNavigatorEnabled ? {
+  openFolderNavigatorForFile: (exactPath: string, opener: (path: string) => void | Promise<void>) => {
+    if (!files.has(exactPath)) return false;
+    browsed.push(exactPath);
+    openFromFolder = opener;
+    return true;
+  },
 } : undefined };
 app.vault = { getAbstractFileByPath: (path: string) => files.get(path) };
 app.viewRegistry = { getTypeByExtension: (ext: string) => ext === 'md' ? 'markdown' : undefined };
@@ -125,6 +137,24 @@ document.getElementById('command-launch')!.addEventListener('click', launch);
 
 let session: any;
 w.voiceFixture = {
+  disableNavigator: () => { folderNavigatorEnabled = false; },
+  chooseFromFolder: (path: string) => openFromFolder?.(path),
+  showAnswer(path: string) {
+    const panel = (plugin as any).desktopVoiceLeaf.view.panel;
+    panel.addAnswer({ status: 'supported', answer: 'Verified fixture', sources: [{path, offset: 0, quote: 'Synthetic citation text'}] });
+    panel.addSource(path);
+  },
+  showMobileFolderButton() {
+    Platform.isMobile = true;
+    const host = document.createElement('div');
+    host.id = 'mobile-results'; document.body.append(host);
+    const title = 'Unsupported.bin';
+    const result = { matches: [{ path: title, size: 4 }], next_offset: null, total_matches: 1, coverage: 'Fixture' };
+    const request = { query: title, folder: '', mode: 'filenames', offset: 0 };
+    new VaultSearchResultsContent(host, result, request,
+      async (path) => { selectedPaths.push(path); }, async () => {}, () => {},
+      resultFolderBrowser(app, async (path) => { requests.push(path); }));
+  },
   disableObjectiveManager: () => { objectiveManagerEnabled = false; },
   showResults(cardFixture = false) {
     const view = (plugin as any).desktopVoiceLeaf.view as any;
@@ -142,6 +172,6 @@ w.voiceFixture = {
   unplug: () => (plugin as any).desktopVoiceLeaf.view.shutdown(), // production unload's exact chat shutdown
   state: () => ({
     launches, right: right.shown?.path, rightTabs: right.leaves.map(l => ({ id: l.id, path: l.path, pinned: l.pinned })),
-    requests, selectedPaths, inFlight, ends, disposes, popups: w.modals.length, notices: w.notices,
+    requests, selectedPaths, browsed, inFlight, ends, disposes, popups: w.modals.length, notices: w.notices,
   }),
 };

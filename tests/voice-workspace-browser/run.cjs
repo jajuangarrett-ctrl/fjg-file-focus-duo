@@ -80,6 +80,17 @@ async function main() {
     await page.evaluate(() => window.voiceFixture.showResults());
     await page.evaluate(() => window.voiceFixture.showResults(true));
     const objectiveLink = page.getByRole('link', { name: 'Open Objectives/Review - Objective.md', exact: true });
+    await objectiveLink.click({ modifiers: ['Shift'] });
+    assert.deepEqual((await state()).browsed, ['Objectives/Review - Objective.md']);
+    assert.equal((await state()).right, 'A.md');
+    await page.evaluate(() => window.voiceFixture.showAnswer('Notes/Review - Objective.md'));
+    const citation = pane.locator('.fjg-vault-answer-sources').getByRole('button', { name: 'Open source Notes/Review - Objective.md' });
+    await citation.click({ modifiers: ['Shift'] });
+    const source = pane.locator('.fjg-vault-live-sources').getByRole('button', { name: 'Open source Notes/Review - Objective.md' });
+    await source.click({ modifiers: ['Shift'] });
+    assert.deepEqual((await state()).browsed, ['Objectives/Review - Objective.md', 'Notes/Review - Objective.md', 'Notes/Review - Objective.md']);
+    await page.evaluate(() => window.voiceFixture.chooseFromFolder('Notes/Review - Objective.md'));
+    await page.getByText('Native note: Notes/Review - Objective.md', { exact: true }).waitFor();
     await objectiveLink.click();
     const card = page.getByText('Objective card: Review', { exact: true });
     await card.waitFor();
@@ -95,8 +106,16 @@ async function main() {
     await pane.waitFor({ state: 'detached' });
     assert.equal((await state()).ends, 2);
     assert.equal((await state()).disposes, 1);
+    await page.evaluate(() => window.voiceFixture.showMobileFolderButton());
+    const mobile = page.locator('#mobile-results');
+    await mobile.getByRole('button', { name: 'Browse folder for Unsupported.bin' }).click();
+    assert.equal((await state()).browsed.at(-1), 'Unsupported.bin');
+    await page.evaluate(() => window.voiceFixture.disableNavigator());
+    await mobile.getByRole('link', { name: 'Open Unsupported.bin' }).click({ modifiers: ['Shift'] });
+    assert.ok((await state()).notices.some(text => text.includes('Enable or update')));
+    assert.ok(!(await state()).selectedPaths.includes('Unsupported.bin'));
     assert.deepEqual(errors, []);
-    console.log('PASS: same-workspace desktop launch from sidebar/command, inline results, A→B same native tab, rapid A→B→A, unsupported file, close/unload, and preservation of original/pinned tabs.');
+    console.log('PASS: same-workspace desktop launch from sidebar/command, inline results, A→B same native tab, rapid A→B→A, unsupported file, close/unload, preservation of original/pinned tabs, Shift-click results and citations, exact folder opener, and mobile folder button.');
   } finally { await browser.close(); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => fs.rmSync(scratch, { recursive: true, force: true }));

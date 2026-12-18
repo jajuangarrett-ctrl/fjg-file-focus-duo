@@ -1,3 +1,4 @@
+import { addMobileResultFolderButton, handleResultFolderGesture, resultFolderBrowser } from './result-folder';
 import { mountChatControls } from "./chat-controls";
 import { getChatBackend } from "./backend-profile";
 import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
@@ -170,12 +171,12 @@ class VaultVoicePanel {
     const more = async (next: VaultSearchRequest) => { await tools.execute('search_vault', JSON.stringify(next)); };
     if (this.resultsHost) {
       if (this.inlineResults) this.inlineResults.update(result, request);
-      else this.inlineResults = new VaultSearchResultsList(this.resultsHost, result, request, choose, more, true);
+      else this.inlineResults = new VaultSearchResultsList(this.resultsHost, result, request, choose, more, true, this.browseResultFolder);
       return;
     }
     if (this.resultsModal) { this.resultsModal.update(result, request); return; }
     if (result.matches.length < 2) return;
-    this.resultsModal = new VaultSearchResultsModal(this.app, result, request, choose, more, () => { this.resultsModal = undefined; });
+    this.resultsModal = new VaultSearchResultsModal(this.app, result, request, choose, more, () => { this.resultsModal = undefined; }, this.browseResultFolder);
     this.resultsModal.open();
   }
 
@@ -199,20 +200,31 @@ class VaultVoicePanel {
     if (state === 'error' || state === 'ended') { this.pendingText = ''; this.backendBusy = false; }
     this.refreshSend();
   }
+  private browseResultFolder = (path: string): void => {
+    if (this.closed) return;
+    resultFolderBrowser(this.app, async (filePath) => {
+      await this.showNote(filePath);
+      if (!this.closed) this.session?.selectedNote(filePath);
+    })(path);
+  };
   private addAnswer(result: import('./vault-tools').VaultAnswer): void {
     if (this.closed) return;
     appendVaultAnswer(this.answers, result,
       path => this.showNote(path).then(() => this.session?.selectedNote(path)),
-      () => this.status.setText('The cited note could not be opened.'));
+      () => this.status.setText('The cited note could not be opened.'), this.browseResultFolder);
     while (this.answers.childElementCount > 12) this.answers.firstElementChild?.remove();
   }
   private addSource(path: string): void {
     if (this.closed || this.sourcePaths.has(path)) return;
     this.sourcePaths.add(path);
-    const button = this.sources.createEl('button', { text: path.split('/').pop() || path, attr: { title: path, 'aria-label': `Open source ${path}` } });
-    button.addEventListener('click', () => void this.showNote(path)
+    const button = this.sources.createEl('button', { text: path.split('/').pop() || path, attr: { title: `${path} · Shift-click to browse folder`, 'aria-label': `Open source ${path}` } });
+    button.addEventListener('click', (event) => {
+      if (handleResultFolderGesture(event, path, this.browseResultFolder)) return;
+      void this.showNote(path)
       .then(() => { if (!this.closed) this.session?.selectedNote(path); })
-      .catch((error) => { if (!this.closed && !(error instanceof SupersededVoiceNavigation)) this.status.setText('The source note could not be opened.'); }));
+      .catch((error) => { if (!this.closed && !(error instanceof SupersededVoiceNavigation)) this.status.setText('The source note could not be opened.'); });
+    });
+    addMobileResultFolderButton(this.sources, path, this.browseResultFolder);
   }
   private async showNote(path: string): Promise<OpenedVaultResult> {
     if (this.closed) throw new SupersededVoiceNavigation();

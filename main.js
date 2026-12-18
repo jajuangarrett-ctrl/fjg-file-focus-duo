@@ -7341,6 +7341,46 @@ class FileTreeAlternativePluginSettingsTab extends obsidian.PluginSettingTab {
     }
 }
 
+const TOOLBAR_ID = 'fjg-note-navigator-toolbar';
+/** Use the real Folder Navigator with the result's exact path, not the active editor. */
+function resultFolderBrowser(app, openFile) {
+    return (exactPath) => {
+        var _a, _b;
+        const toolbar = (_b = (_a = app.plugins) === null || _a === void 0 ? void 0 : _a.getPlugin) === null || _b === void 0 ? void 0 : _b.call(_a, TOOLBAR_ID);
+        if (!(toolbar === null || toolbar === void 0 ? void 0 : toolbar.openFolderNavigatorForFile)) {
+            new obsidian.Notice('Enable or update FJG Note Navigator Toolbar to browse this result’s folder.');
+            return;
+        }
+        try {
+            if (!toolbar.openFolderNavigatorForFile(exactPath, openFile))
+                new obsidian.Notice('This result moved or is no longer available. Search again.');
+        }
+        catch (_c) {
+            new obsidian.Notice('Folder Navigator could not open this result’s folder.');
+        }
+    };
+}
+/** Modifier intent wins before the normal file navigation or loading state. */
+function handleResultFolderGesture(event, path, browse) {
+    if (!event.shiftKey)
+        return false;
+    event.preventDefault();
+    event.stopPropagation();
+    browse(path);
+    return true;
+}
+function addMobileResultFolderButton(parent, path, browse) {
+    if (!obsidian.Platform.isMobile)
+        return;
+    const button = parent.createEl('button', { cls: 'fjgduo-vault-browse-result-folder', text: 'Browse folder',
+        attr: { type: 'button', 'aria-label': `Browse folder for ${path}`, 'data-ignore-swipe': '' } });
+    button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        browse(path);
+    });
+}
+
 let sequence = 0;
 const prefix = Math.random().toString(36).slice(2, 8);
 /** Collapse only voice/session controls, never the conversation, composer or status. */
@@ -7432,7 +7472,7 @@ function mountVaultChatMode(root) {
     sync();
     return { get mode() { return mode; }, lock(value) { find.disabled = answer.disabled = value; sync(); } };
 }
-function appendVaultAnswer(parent, result, open, onError) {
+function appendVaultAnswer(parent, result, open, onError, browse) {
     const card = parent.createEl('section', { cls: 'fjg-vault-answer-card' });
     const head = card.createDiv({ cls: 'fjg-chat-answer-heading' });
     head.createEl('h3', { text: result.status === 'supported' ? 'Answer from your vault' : 'Not enough evidence' });
@@ -7445,8 +7485,12 @@ function appendVaultAnswer(parent, result, open, onError) {
     for (const source of result.sources) {
         const item = list.createEl('li');
         const button = item.createEl('button', { text: source.path.split('/').pop() || source.path,
-            attr: { type: 'button', title: source.path, 'aria-label': `Open source ${source.path}`, 'data-ignore-swipe': '' } });
-        button.addEventListener('click', () => void open(source.path).catch(onError));
+            attr: { type: 'button', title: `${source.path} · Shift-click to browse folder`, 'aria-label': `Open source ${source.path}`, 'data-ignore-swipe': '' } });
+        button.addEventListener('click', (event) => {
+            if (!handleResultFolderGesture(event, source.path, browse))
+                void open(source.path).catch(onError);
+        });
+        addMobileResultFolderButton(item, source.path, browse);
         item.createEl('blockquote', { text: source.quote });
     }
 }
@@ -8438,11 +8482,12 @@ class VaultLiveSession {
 
 /** The same result list can live inside mobile chat or in its desktop dialog. */
 class VaultSearchResultsContent {
-    constructor(root, result, request, choose, more, onSelected, onOpening = () => { }) {
+    constructor(root, result, request, choose, more, onSelected, browse, onOpening = () => { }) {
         this.root = root;
         this.choose = choose;
         this.more = more;
         this.onSelected = onSelected;
+        this.browse = browse;
         this.onOpening = onOpening;
         this.opening = false;
         this.entries = new Map();
@@ -8466,8 +8511,10 @@ class VaultSearchResultsContent {
         const list = root.createEl('ul', { cls: 'fjgduo-vault-search-list' });
         for (const entry of this.entries.values()) {
             const item = list.createEl('li');
-            const link = item.createEl('a', { text: entry.path.split('/').pop() || entry.path, href: '#', cls: 'internal-link', attr: { 'data-href': entry.path, 'aria-label': `Open ${entry.path}` } });
+            const link = item.createEl('a', { text: entry.path.split('/').pop() || entry.path, href: '#', cls: 'internal-link', attr: { 'data-href': entry.path, 'aria-label': `Open ${entry.path}`, title: 'Shift-click to browse folder' } });
             link.addEventListener('click', (event) => __awaiter(this, void 0, void 0, function* () {
+                if (handleResultFolderGesture(event, entry.path, this.browse))
+                    return;
                 event.preventDefault();
                 event.stopPropagation();
                 if (this.opening)
@@ -8486,6 +8533,7 @@ class VaultSearchResultsContent {
                     this.onOpening(false);
                 }
             }));
+            addMobileResultFolderButton(item, entry.path, this.browse);
             item.createEl('div', { text: entry.path, cls: 'fjgduo-vault-search-path' });
             if (entry.excerpt)
                 item.createEl('p', { text: entry.excerpt, cls: 'fjgduo-vault-search-excerpt' });
@@ -8510,18 +8558,19 @@ class VaultSearchResultsContent {
     }
 }
 let VaultSearchResultsModal$1 = class VaultSearchResultsModal extends obsidian.Modal {
-    constructor(app, result, request, choose, more, release) {
+    constructor(app, result, request, choose, more, release, browse) {
         super(app);
         this.result = result;
         this.request = request;
         this.choose = choose;
         this.more = more;
         this.release = release;
+        this.browse = browse;
     }
     onOpen() {
         this.modalEl.addClass('fjgduo-vault-search-modal');
         this.titleEl.setText('Choose a search result');
-        this.results = new VaultSearchResultsContent(this.contentEl, this.result, this.request, this.choose, this.more, () => this.close());
+        this.results = new VaultSearchResultsContent(this.contentEl, this.result, this.request, this.choose, this.more, () => this.close(), this.browse);
     }
     onClose() { this.release(); }
     update(result, request) { var _a; (_a = this.results) === null || _a === void 0 ? void 0 : _a.update(result, request); }
@@ -8681,6 +8730,16 @@ class VaultVoiceModal extends obsidian.Modal {
         this.connectedMessage = '';
         this.sourcePaths = new Set();
         this.lastSpeaker = '';
+        this.browseResultFolder = (path) => {
+            if (this.closed)
+                return;
+            resultFolderBrowser(this.app, (filePath) => __awaiter(this, void 0, void 0, function* () {
+                var _a;
+                yield this.showNote(filePath);
+                if (!this.closed)
+                    (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(filePath);
+            }))(path);
+        };
         this.plugin = plugin;
         this.voiceSelection = selection;
         this.release = release;
@@ -8907,7 +8966,7 @@ class VaultVoiceModal extends obsidian.Modal {
                 });
                 const more = (next) => __awaiter(this, void 0, void 0, function* () { yield tools.execute('search_vault', JSON.stringify(next)); });
                 if (this.mobileResultsArea && this.mobileResultsBody) {
-                    this.mobileResults = new VaultSearchResultsContent(this.mobileResultsBody, result, request, choose, more, () => this.closeMobileResults(), busy => { if (this.backToChat)
+                    this.mobileResults = new VaultSearchResultsContent(this.mobileResultsBody, result, request, choose, more, () => this.closeMobileResults(), this.browseResultFolder, busy => { if (this.backToChat)
                         this.backToChat.disabled = busy; });
                     this.textInput.blur();
                     this.chat.hidden = true;
@@ -8917,7 +8976,7 @@ class VaultVoiceModal extends obsidian.Modal {
                     this.paintRestoreButton();
                     return;
                 }
-                this.resultsModal = new VaultSearchResultsModal$1(this.app, result, request, choose, more, () => { this.resultsModal = undefined; });
+                this.resultsModal = new VaultSearchResultsModal$1(this.app, result, request, choose, more, () => { this.resultsModal = undefined; }, this.browseResultFolder);
                 this.resultsModal.open();
             }, mode, result => this.addAnswer(result));
             session = new VaultLiveSession(this.audio, {
@@ -9412,7 +9471,7 @@ class VaultVoiceModal extends obsidian.Modal {
         var _a;
         if (this.closed)
             return;
-        appendVaultAnswer(this.answers, result, path => this.showNote(path).then(() => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); }), () => this.status.setText('The cited note could not be opened.'));
+        appendVaultAnswer(this.answers, result, path => this.showNote(path).then(() => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); }), () => this.status.setText('The cited note could not be opened.'), this.browseResultFolder);
         while (this.answers.childElementCount > 12)
             (_a = this.answers.firstElementChild) === null || _a === void 0 ? void 0 : _a.remove();
     }
@@ -9420,8 +9479,13 @@ class VaultVoiceModal extends obsidian.Modal {
         if (this.closed || this.sourcePaths.has(path))
             return;
         this.sourcePaths.add(path);
-        const button = this.sources.createEl('button', { text: path.split('/').pop() || path, attr: { title: path, 'aria-label': `Open source ${path}` } });
-        button.addEventListener('click', () => void this.showNote(path).then(() => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); }).catch(() => this.status.setText('The source note could not be opened.')));
+        const button = this.sources.createEl('button', { text: path.split('/').pop() || path, attr: { title: `${path} · Shift-click to browse folder`, 'aria-label': `Open source ${path}` } });
+        button.addEventListener('click', (event) => {
+            if (handleResultFolderGesture(event, path, this.browseResultFolder))
+                return;
+            void this.showNote(path).then(() => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); }).catch(() => this.status.setText('The source note could not be opened.'));
+        });
+        addMobileResultFolderButton(this.sources, path, this.browseResultFolder);
     }
     showNote(path) {
         var _a, _b;
@@ -9671,13 +9735,14 @@ class DesktopVoiceNotePane {
 
 /** Local results are rendered as text using the same list in both presentations. */
 class VaultSearchResultsList {
-    constructor(root, result, request, choose, more, inline) {
+    constructor(root, result, request, choose, more, inline, browse) {
         this.root = root;
         this.result = result;
         this.request = request;
         this.choose = choose;
         this.more = more;
         this.inline = inline;
+        this.browse = browse;
         this.entries = new Map();
         this.opening = false;
         this.requestID = 0;
@@ -9710,11 +9775,13 @@ class VaultSearchResultsList {
         for (const entry of this.entries.values()) {
             const item = list.createEl('li');
             const title = entry.path.split('/').pop() || entry.path;
-            const link = item.createEl('a', { text: title, href: '#', cls: 'internal-link', attr: { 'data-href': entry.path, 'aria-label': `Open ${entry.path}` } });
+            const link = item.createEl('a', { text: title, href: '#', cls: 'internal-link', attr: { 'data-href': entry.path, 'aria-label': `Open ${entry.path}`, title: 'Shift-click to browse folder' } });
             if (entry.path === this.activePath)
                 link.setAttribute('aria-current', 'true');
             link.addEventListener('click', (event) => __awaiter(this, void 0, void 0, function* () {
                 var _a, _b;
+                if (handleResultFolderGesture(event, entry.path, this.browse))
+                    return;
                 event.preventDefault();
                 event.stopPropagation();
                 if (!this.inline && this.opening)
@@ -9776,13 +9843,14 @@ class VaultSearchResultsList {
     }
 }
 class VaultSearchResultsModal extends obsidian.Modal {
-    constructor(app, result, request, choose, more, release) {
+    constructor(app, result, request, choose, more, release, browse) {
         super(app);
         this.result = result;
         this.request = request;
         this.choose = choose;
         this.more = more;
         this.release = release;
+        this.browse = browse;
     }
     onOpen() {
         this.modalEl.addClass('fjg-vault-search-modal');
@@ -9791,7 +9859,7 @@ class VaultSearchResultsModal extends obsidian.Modal {
             const opened = yield this.choose(path);
             this.close();
             return opened;
-        }), this.more, false);
+        }), this.more, false, this.browse);
     }
     onClose() { this.release(); }
     update(result, request) {
@@ -9815,6 +9883,16 @@ class VaultVoicePanel {
         this.backendBusy = false;
         this.sourcePaths = new Set();
         this.lastSpeaker = '';
+        this.browseResultFolder = (path) => {
+            if (this.closed)
+                return;
+            resultFolderBrowser(this.app, (filePath) => __awaiter(this, void 0, void 0, function* () {
+                var _a;
+                yield this.showNote(filePath);
+                if (!this.closed)
+                    (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(filePath);
+            }))(path);
+        };
     }
     mount(root) {
         var _a;
@@ -10001,7 +10079,7 @@ class VaultVoicePanel {
             if (this.inlineResults)
                 this.inlineResults.update(result, request);
             else
-                this.inlineResults = new VaultSearchResultsList(this.resultsHost, result, request, choose, more, true);
+                this.inlineResults = new VaultSearchResultsList(this.resultsHost, result, request, choose, more, true, this.browseResultFolder);
             return;
         }
         if (this.resultsModal) {
@@ -10010,7 +10088,7 @@ class VaultVoicePanel {
         }
         if (result.matches.length < 2)
             return;
-        this.resultsModal = new VaultSearchResultsModal(this.app, result, request, choose, more, () => { this.resultsModal = undefined; });
+        this.resultsModal = new VaultSearchResultsModal(this.app, result, request, choose, more, () => { this.resultsModal = undefined; }, this.browseResultFolder);
         this.resultsModal.open();
     }
     close(dispose = false) {
@@ -10052,7 +10130,7 @@ class VaultVoicePanel {
         var _a;
         if (this.closed)
             return;
-        appendVaultAnswer(this.answers, result, path => this.showNote(path).then(() => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); }), () => this.status.setText('The cited note could not be opened.'));
+        appendVaultAnswer(this.answers, result, path => this.showNote(path).then(() => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); }), () => this.status.setText('The cited note could not be opened.'), this.browseResultFolder);
         while (this.answers.childElementCount > 12)
             (_a = this.answers.firstElementChild) === null || _a === void 0 ? void 0 : _a.remove();
     }
@@ -10060,12 +10138,17 @@ class VaultVoicePanel {
         if (this.closed || this.sourcePaths.has(path))
             return;
         this.sourcePaths.add(path);
-        const button = this.sources.createEl('button', { text: path.split('/').pop() || path, attr: { title: path, 'aria-label': `Open source ${path}` } });
-        button.addEventListener('click', () => void this.showNote(path)
-            .then(() => { var _a; if (!this.closed)
-            (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); })
-            .catch((error) => { if (!this.closed && !(error instanceof SupersededVoiceNavigation))
-            this.status.setText('The source note could not be opened.'); }));
+        const button = this.sources.createEl('button', { text: path.split('/').pop() || path, attr: { title: `${path} · Shift-click to browse folder`, 'aria-label': `Open source ${path}` } });
+        button.addEventListener('click', (event) => {
+            if (handleResultFolderGesture(event, path, this.browseResultFolder))
+                return;
+            void this.showNote(path)
+                .then(() => { var _a; if (!this.closed)
+                (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); })
+                .catch((error) => { if (!this.closed && !(error instanceof SupersededVoiceNavigation))
+                this.status.setText('The source note could not be opened.'); });
+        });
+        addMobileResultFolderButton(this.sources, path, this.browseResultFolder);
     }
     showNote(path) {
         return __awaiter(this, void 0, void 0, function* () {

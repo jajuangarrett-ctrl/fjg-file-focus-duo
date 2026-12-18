@@ -166,3 +166,7 @@ Choose **Type a message** and switch **Speak replies** off to read replies witho
 ## Compact Talk to Vault controls
 
 In Talk to Vault, use **Hide controls** to free chat space without ending the session or hiding the composer. **Show controls** brings back microphone, speech and session actions. **Copy answer** copies the displayed answer with numbered source names and quotes, without opening the sources.
+
+### Browse the containing folder from Talk to Vault
+
+Shift-click any result, source, or citation to open that file’s containing folder in FJG Note Navigator Toolbar’s Folder Navigator. On touch, tap **Browse folder**. Normal clicks still open the item, and choosing a file inside Folder Navigator opens it beside the chat. Requires the updated FJG Note Navigator Toolbar.

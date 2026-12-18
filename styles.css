@@ -1598,3 +1598,8 @@ body:has(> .menu:not([hidden]):not(.is-hidden)) .fjgduo-vault-live-restore-dock 
 .duo-current-folder-row + .duo-current-folder-row { border-top:1px solid var(--background-modifier-border); }
 .duo-current-folder-row span { flex:none; font-size:var(--font-ui-smaller, 12px); color:var(--text-muted); }
 .duo-current-folder-row[aria-current="true"], .duo-current-folder-row:hover { background:var(--background-modifier-hover); }
+
+.fjgduo-vault-browse-result-folder {
+  min-height: 44px;
+  margin-inline-start: 6px;
+}

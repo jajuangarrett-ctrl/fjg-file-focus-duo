@@ -1,3 +1,4 @@
+import { addMobileResultFolderButton, handleResultFolderGesture, type BrowseResultFolder } from './result-folder';
 import { Modal, Notice, type App } from 'obsidian';
 import type { VaultSearchRequest, VaultSearchResult } from './vault-tools';
 
@@ -9,7 +10,7 @@ export class VaultSearchResultsContent {
   private result!: VaultSearchResult;
   constructor(private root: HTMLElement, result: VaultSearchResult, request: VaultSearchRequest,
     private choose: (path: string) => Promise<void>, private more: (request: VaultSearchRequest) => Promise<void>,
-    private onSelected: () => void, private onOpening: (busy: boolean) => void = () => {}) {
+    private onSelected: () => void, private browse: BrowseResultFolder, private onOpening: (busy: boolean) => void = () => {}) {
     this.update(result, request);
   }
   update(result: VaultSearchResult, request: VaultSearchRequest): void {
@@ -26,8 +27,9 @@ export class VaultSearchResultsContent {
     const list = root.createEl('ul', { cls: 'fjgduo-vault-search-list' });
     for (const entry of this.entries.values()) {
       const item = list.createEl('li');
-      const link = item.createEl('a', { text: entry.path.split('/').pop() || entry.path, href: '#', cls: 'internal-link', attr: { 'data-href': entry.path, 'aria-label': `Open ${entry.path}` } });
+      const link = item.createEl('a', { text: entry.path.split('/').pop() || entry.path, href: '#', cls: 'internal-link', attr: { 'data-href': entry.path, 'aria-label': `Open ${entry.path}`, title: 'Shift-click to browse folder' } });
       link.addEventListener('click', async (event) => {
+        if (handleResultFolderGesture(event, entry.path, this.browse)) return;
         event.preventDefault(); event.stopPropagation();
         if (this.opening) return;
         this.opening = true; this.onOpening(true);
@@ -35,6 +37,7 @@ export class VaultSearchResultsContent {
         catch { new Notice('That result could not be opened. Search again if the note moved.'); }
         finally { this.opening = false; this.onOpening(false); }
       });
+      addMobileResultFolderButton(item, entry.path, this.browse);
       item.createEl('div', { text: entry.path, cls: 'fjgduo-vault-search-path' });
       if (entry.excerpt) item.createEl('p', { text: entry.excerpt, cls: 'fjgduo-vault-search-excerpt' });
     }
@@ -55,11 +58,11 @@ export class VaultSearchResultsModal extends Modal {
   private results?: VaultSearchResultsContent;
   constructor(app: App, private result: VaultSearchResult, private request: VaultSearchRequest,
     private choose: (path: string) => Promise<void>, private more: (request: VaultSearchRequest) => Promise<void>,
-    private release: () => void) { super(app); }
+    private release: () => void, private browse: BrowseResultFolder) { super(app); }
   onOpen(): void {
     this.modalEl.addClass('fjgduo-vault-search-modal');
     this.titleEl.setText('Choose a search result');
-    this.results = new VaultSearchResultsContent(this.contentEl, this.result, this.request, this.choose, this.more, () => this.close());
+    this.results = new VaultSearchResultsContent(this.contentEl, this.result, this.request, this.choose, this.more, () => this.close(), this.browse);
   }
   onClose(): void { this.release(); }
   update(result: VaultSearchResult, request: VaultSearchRequest): void { this.results?.update(result, request); }

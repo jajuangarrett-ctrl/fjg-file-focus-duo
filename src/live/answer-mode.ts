@@ -1,3 +1,4 @@
+import { addMobileResultFolderButton, handleResultFolderGesture, type BrowseResultFolder } from './result-folder';
 import { mountCopyAnswer } from "./chat-controls";
 import type { VaultAnswer, VaultChatMode } from "./vault-tools";
 
@@ -22,7 +23,7 @@ export function mountVaultChatMode(root: HTMLElement) {
   return { get mode() { return mode; }, lock(value: boolean) { find.disabled = answer.disabled = value; sync(); } };
 }
 
-export function appendVaultAnswer(parent: HTMLElement, result: VaultAnswer, open: (path: string) => Promise<unknown>, onError: () => void): void {
+export function appendVaultAnswer(parent: HTMLElement, result: VaultAnswer, open: (path: string) => Promise<unknown>, onError: () => void, browse: BrowseResultFolder): void {
   const card = parent.createEl('section', {cls:'fjg-vault-answer-card'});
   const head = card.createDiv({cls:'fjg-chat-answer-heading'});
   head.createEl('h3', {text: result.status === 'supported' ? 'Answer from your vault' : 'Not enough evidence'});
@@ -33,8 +34,11 @@ export function appendVaultAnswer(parent: HTMLElement, result: VaultAnswer, open
   for (const source of result.sources) {
     const item = list.createEl('li');
     const button = item.createEl('button', {text:source.path.split('/').pop() || source.path,
-      attr:{type:'button',title:source.path,'aria-label':`Open source ${source.path}`,'data-ignore-swipe':''}});
-    button.addEventListener('click', () => void open(source.path).catch(onError));
+      attr:{type:'button',title:`${source.path} · Shift-click to browse folder`,'aria-label':`Open source ${source.path}`,'data-ignore-swipe':''}});
+    button.addEventListener('click', (event) => {
+      if (!handleResultFolderGesture(event, source.path, browse)) void open(source.path).catch(onError);
+    });
+    addMobileResultFolderButton(item, source.path, browse);
     item.createEl('blockquote', {text:source.quote});
   }
 }
