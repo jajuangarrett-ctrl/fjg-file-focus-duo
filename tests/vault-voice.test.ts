@@ -115,3 +115,40 @@ test('answer mode denies mutations and auto-open, and handles insufficient evide
   assert.match(f.answers[0].answer,/couldn’t verify/);
   assert.deepEqual(f.changes,[]);
 });
+
+test('folder chat cannot search, read, open, or cite outside its exact subtree, nor write', async () => {
+  for (const mode of ['find', 'answer'] as const) {
+    const f = fixture({
+      'Notes/A.md': 'Needle is in this folder.',
+      'Notes/Sub/B.md': 'Needle is in this subfolder.',
+      'Notes sibling/C.md': 'Needle is outside.',
+      'Other/C.md': 'Needle is elsewhere.',
+      'Notes/Hidden/D.md': 'Needle is excluded by the host.',
+    });
+    const seen: string[] = [];
+    const read = f.port.read;
+    f.port.read = async path => { seen.push(path); return read(path); };
+    const tools = new VaultLiveTools(f.port, () => true, () => {}, () => {}, undefined, mode, undefined,
+      { folder: 'Notes', allowSource: path => !path.includes('/Hidden/') });
+    const call = (name: string, args: unknown) => tools.execute(name, JSON.stringify(args));
+    const search = { query: 'Needle', folder: '', mode: 'contents', offset: 0 };
+    const all = await call('search_vault', search) as any;
+    assert.deepEqual(all.matches.map((x: any) => x.path).sort(), ['Notes/A.md','Notes/Sub/B.md']);
+    assert.deepEqual(seen.sort(), ['Notes/A.md','Notes/Sub/B.md']);
+    const sub = await call('search_vault', {...search, folder:'Notes/Sub'}) as any;
+    assert.equal(sub.total_matches, 1);
+    for (const path of ['Notes sibling/C.md','Other/C.md','Notes/Hidden/D.md','Notes/../Other/C.md']) {
+      await assert.rejects(() => call('read_note', {path,offset:0}));
+      await assert.rejects(() => call('open_note', {path}));
+    }
+    await assert.rejects(() => call('search_vault', {...search, folder:'Other'}), /restricted/);
+    await assert.rejects(() => call('create_note', {path:'Notes/Do not create.md',content:'no'}), /read-only/);
+    assert.equal(f.files.size, 5);
+    if (mode === 'answer') {
+      await assert.rejects(() => call('publish_answer', {status:'supported',answer:'Tentative [1]',sources:[{path: 'Other/C.md',offset:0,quote:'Needle is elsewhere.'}]}), /not verified/);
+      await call('read_note',{path:'Notes/Sub/B.md',offset:0});
+      const answer=await call('publish_answer',{status:'supported',answer:'Found [1]',sources:[{path:'Notes/Sub/B.md',offset:0,quote:'Needle is in this subfolder.'}]}) as any;
+      assert.deepEqual(answer.sources,['Notes/Sub/B.md']);
+    }
+  }
+});

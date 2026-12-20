@@ -3,7 +3,7 @@ import { Platform, requestUrl } from "obsidian";
 import { LiveToolLoop } from "./tool-loop";
 import { voiceFailure } from "./failure";
 import type { VaultChatMode } from "./vault-tools";
-import { ANSWER_INSTRUCTIONS, ANSWER_TOOLS, answerBackendInstructions, backendInstructions, LIVE_INSTRUCTIONS, LIVE_TOOLS } from "./vault-tools";
+import { ANSWER_INSTRUCTIONS, ANSWER_TOOLS, answerBackendInstructions, backendInstructions, FOLDER_ANSWER_TOOLS, FOLDER_FIND_TOOLS, FOLDER_SCOPE_INSTRUCTIONS, LIVE_INSTRUCTIONS, LIVE_TOOLS } from "./vault-tools";
 
 export type LiveState = "idle" | "connecting" | "connected" | "ending" | "ended" | "error";
 export interface LiveCallbacks {
@@ -15,12 +15,13 @@ export interface LiveCallbacks {
   execute: (name: string, args: string, id: string) => Promise<unknown>;
 }
 
-export function liveRequest(sdp: string, backendModel: string, context: string, mode: VaultChatMode = "find", effort: ReasoningEffort = "default") {
+export function liveRequest(sdp: string, backendModel: string, context: string, mode: VaultChatMode = "find", effort: ReasoningEffort = "default", folderScoped = false) {
   const answer = mode === "answer";
   const reasoning = normalizeEffort(effort, "default");
-  return { session: { model: "gpt-live-1", instructions: answer ? ANSWER_INSTRUCTIONS : LIVE_INSTRUCTIONS,
-    delegation: { type: "responses", responses: { model: backendModel, instructions: answer ? answerBackendInstructions(context) : backendInstructions(context),
-      tools: answer ? ANSWER_TOOLS : LIVE_TOOLS, tool_choice: "auto", parallel_tool_calls: false,
+  const folderInstruction = folderScoped ? "\n" + FOLDER_SCOPE_INSTRUCTIONS : "";
+  return { session: { model: "gpt-live-1", instructions: (answer ? ANSWER_INSTRUCTIONS : LIVE_INSTRUCTIONS) + folderInstruction,
+    delegation: { type: "responses", responses: { model: backendModel, instructions: (answer ? answerBackendInstructions(context) : backendInstructions(context)) + folderInstruction,
+      tools: folderScoped ? (answer ? FOLDER_ANSWER_TOOLS : FOLDER_FIND_TOOLS) : (answer ? ANSWER_TOOLS : LIVE_TOOLS), tool_choice: "auto", parallel_tool_calls: false,
       ...(reasoning === "default" ? {} : { reasoning: { effort: reasoning } }),
       max_output_tokens: reasoning === "default" && !answer ? 1800 : 6000 } } },
     transport: { type: "webrtc", sdp } };
@@ -127,7 +128,7 @@ export class VaultLiveSession {
     return destination.stream;
   }
 
-  async start(apiKey: string, backendModel: string, context: string, textOnly = false, mode: VaultChatMode = "find", effort: ReasoningEffort = "default"): Promise<void> {
+  async start(apiKey: string, backendModel: string, context: string, textOnly = false, mode: VaultChatMode = "find", effort: ReasoningEffort = "default", folderScoped = false): Promise<void> {
     if (this.disposed) return;
     this.textOnly = textOnly;
     this.callbacks.state("connecting", textOnly ? "Connecting for typed messages… Microphone off." : "Connecting… Please wait before speaking.");
@@ -176,7 +177,7 @@ export class VaultLiveSession {
       this.timer = setTimeout(() => this.fail("Voice connection timed out. Check your network and API model access, then try again."), 30000);
       const response = await requestUrl({ url: "https://api.openai.com/v1/live/sessions", method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify(liveRequest(sdp, backendModel, context, mode, effort)), throw: false });
+        body: JSON.stringify(liveRequest(sdp, backendModel, context, mode, effort, folderScoped)), throw: false });
       if (this.disposed) return;
       if (response.status >= 400) {
         let error: { code?: unknown; type?: unknown } | undefined;

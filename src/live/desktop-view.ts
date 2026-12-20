@@ -1,5 +1,5 @@
 import { addResultFolderButton, handleResultFolderGesture, resultFolderBrowser } from './result-folder';
-import { openHostedVoiceResult, type VoiceSelection } from './result-destination';
+import { folderContains, openHostedVoiceResult, voiceNoteContext, voicePanelTitle, type VoiceSelection } from './result-destination';
 import { mountChatControls } from "./chat-controls";
 import { getChatBackend } from "./backend-profile";
 import { appendVaultAnswer, mountVaultChatMode } from "./answer-mode";
@@ -40,14 +40,15 @@ class VaultVoicePanel {
   private lastSpeaker = '';
   private lastText?: HTMLElement;
   constructor(private app: App, private plugin: FileTreeAlternativePlugin,
-    private voiceSelection: { folder: string; note: string },
+    private voiceSelection: VoiceSelection,
     private openNote: (file: TFile) => Promise<OpenedVaultResult>,
     private collapse?: (compact: boolean) => void) {}
 
   mount(root: HTMLElement): void {
-    root.createEl('p', { cls: 'fjg-vault-live-intro', text: 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
+    if (this.voiceSelection.folderScope) root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Folder: ' + this.voiceSelection.folderScope + ' · Includes subfolders · Read-only' });
+    root.createEl('p', { cls: 'fjg-vault-live-intro', text: this.voiceSelection.folderScope ? 'Find files or ask for answers with sources from this folder.' : 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
     root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Starting voice or sending text shares your messages and relevant note excerpts with OpenAI. Typing keeps the microphone off unless you turn it on. API charges may apply. ' + (this.plugin.settings.liveApiKey?.trim() ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
-    this.chatMode = mountVaultChatMode(root);
+    this.chatMode = mountVaultChatMode(root, !!this.voiceSelection.folderScope);
     const { actions: chatActions, status, controls } = mountChatControls(root, 'fjg-vault-live-status', "fjg-vault-live-controls", 'Microphone off — press Start conversation');
     this.status = status;
     this.coverage = root.createEl('p', { cls: 'fjg-vault-live-coverage', attr: { role: 'status' } });
@@ -88,13 +89,15 @@ class VaultVoicePanel {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) submit(event);
     });
     this.transcript = root.createDiv({ cls: 'fjg-vault-live-transcript', attr: { role: 'log', 'aria-label': 'Conversation', 'aria-live': 'polite' } });
-    this.transcript.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Try: “Find my notes about summer planning” or “Add this thought to my meeting note.”' });
+    this.transcript.createEl('p', { cls: 'fjg-vault-live-caption', text: this.voiceSelection.folderScope ? 'Try: “What decisions are documented in this folder?”' : 'Try: “Find my notes about summer planning” or “Add this thought to my meeting note.”' });
     if (!this.collapse) this.resultsHost = root.createDiv({ cls: 'fjg-vault-live-inline-results' });
     this.answers = root.createDiv({ cls: 'fjg-vault-answer-history', attr: { role: 'log', 'aria-label': 'Answers with sources' } });
     this.sources = root.createDiv({ cls: 'fjg-vault-live-sources', attr: { 'aria-label': 'Source notes' } });
     this.saved = root.createDiv({ cls: 'fjg-vault-live-saved', attr: { role: 'log', 'aria-label': 'Saved changes', 'aria-live': 'polite' } });
   }
   private file(path: string): TFile {
+    const scope = this.voiceSelection.folderScope;
+    if (scope && (!folderContains(scope, path) || this.voiceSelection.allowSource?.(path) === false)) throw new Error('This file is outside the selected folder.');
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) throw new Error('The note no longer exists.');
     return file;
@@ -143,7 +146,8 @@ class VaultVoicePanel {
       if (this.closed) return;
       this.coverage.setText(result.coverage);
       if (mode === "find") this.showResults(result, request, session, tools);
-    }, mode, result => this.addAnswer(result));
+    }, mode, result => this.addAnswer(result), this.voiceSelection.folderScope
+      ? { folder: this.voiceSelection.folderScope, allowSource: this.voiceSelection.allowSource } : undefined);
     session = new VaultLiveSession(this.audio, {
       state: (state, message) => this.setState(state, message),
       busy: busy => { this.backendBusy = busy; if (!this.closed) this.refreshSend(); },
@@ -158,8 +162,9 @@ class VaultVoicePanel {
       if (this.closed || this.session !== session) return;
       const context = JSON.stringify({ vault: this.app.vault.getName(), local_date: new Date().toLocaleDateString('en-CA'),
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, selected_folder: this.voiceSelection.folder,
-        selected_note: this.voiceSelection.note || this.app.workspace.getActiveFile()?.path || '', search_scope: 'Entire vault unless the user requests a folder' });
-      await session.start(key, backend.model, context, textOnly, mode, backend.effort);
+        selected_note: voiceNoteContext(this.voiceSelection, this.app.workspace.getActiveFile()?.path),
+        search_scope: this.voiceSelection.folderScope ? 'Only the selected folder and its subfolders' : 'Entire vault unless the user requests a folder' });
+      await session.start(key, backend.model, context, textOnly, mode, backend.effort, !!this.voiceSelection.folderScope);
     } catch { session.dispose(); this.setState('error', 'Could not load the saved OpenAI key. Check File Focus Duo voice settings.'); }
   }
   private showResults(result: VaultSearchResult, request: VaultSearchRequest, session: VaultLiveSession, tools: VaultLiveTools): void {
@@ -251,22 +256,25 @@ export class VaultVoiceView extends ItemView {
   private panel?: VaultVoicePanel;
   private notePane?: DesktopVoiceNotePane;
   private previewResult?: VoiceSelection['previewResult'];
+  private selection?: VoiceSelection;
   setPreviewDestination(previewResult: VoiceSelection['previewResult']): void {
     this.previewResult = previewResult;
   }
   constructor(leaf: WorkspaceLeaf, private plugin: FileTreeAlternativePlugin, private release: (leaf: WorkspaceLeaf) => void) { super(leaf); }
 
   getViewType(): string { return VAULT_VOICE_VIEW_TYPE; }
-  getDisplayText(): string { return 'Talk to your vault'; }
+  getDisplayText(): string { return this.selection ? voicePanelTitle(this.selection) : 'Talk to your vault'; }
   getIcon(): string { return 'mic'; }
 
   attachConversation(anchor: WorkspaceLeaf, selection: VoiceSelection): void {
     this.setPreviewDestination(selection.previewResult);
-    if (this.panel) return;
+    if (this.panel && this.selection?.folderScope === selection.folderScope) return;
+    if (this.panel) this.endConversation(true);
+    this.selection = selection;
     this.contentEl.empty();
     this.contentEl.addClass('fjg-vault-live-pane');
     const title = this.contentEl.createDiv({ cls: 'fjg-vault-live-pane-title' });
-    title.createEl('h2', { text: 'Talk to your vault' });
+    title.createEl('h2', { text: voicePanelTitle(selection) });
     title.createEl('button', { text: 'Close chat' }).addEventListener('click', () => this.leaf.detach());
     const notePane = this.notePane = new DesktopVoiceNotePane(this.app.workspace, this.leaf, anchor);
     this.panel = new VaultVoicePanel(this.app, this.plugin, selection, (file) => {

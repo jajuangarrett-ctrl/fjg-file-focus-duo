@@ -2,9 +2,9 @@ import { addResultFolderButton, handleResultFolderGesture, type BrowseResultFold
 import { mountCopyAnswer } from "./chat-controls";
 import type { VaultAnswer, VaultChatMode } from "./vault-tools";
 
-export function mountVaultChatMode(root: HTMLElement) {
+export function mountVaultChatMode(root: HTMLElement, folderScoped = false) {
   const box = root.createDiv({cls: 'fjg-vault-chat-mode'});
-  const buttons = box.createDiv({cls: 'fjg-vault-chat-mode-buttons', attr: {role:'group', 'aria-label':'Talk to Vault mode'}});
+  const buttons = box.createDiv({cls: 'fjg-vault-chat-mode-buttons', attr: {role:'group', 'aria-label':folderScoped ? 'Talk to Folder mode' : 'Talk to Vault mode'}});
   let mode: VaultChatMode = 'find';
   const find = buttons.createEl('button', {text:'Find files', attr:{type:'button','data-ignore-swipe':''}});
   const answer = buttons.createEl('button', {text:'Answer with sources', attr:{type:'button','data-ignore-swipe':''}});
@@ -15,7 +15,7 @@ export function mountVaultChatMode(root: HTMLElement) {
     help.setText(find.disabled
       ? 'End the conversation to switch modes.'
       : mode === 'answer' ? 'Read-only answers from text notes. Sources open only when you tap them.'
-      : 'Find and open matching notes. Your usual vault actions stay available.');
+      : folderScoped ? 'Find and open matching files in this folder. No edits are made.' : 'Find and open matching notes. Your usual vault actions stay available.');
   };
   find.addEventListener('click', () => { mode = 'find'; sync(); });
   answer.addEventListener('click', () => { mode = 'answer'; sync(); });

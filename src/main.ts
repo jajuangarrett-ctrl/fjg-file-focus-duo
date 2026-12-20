@@ -12,6 +12,7 @@ import { DebouncedBatchQueue, getMobilePerformancePolicy } from './mobilePerform
 import { VaultVoiceModal } from './live/modal';
 import { VaultVoiceView } from './live/desktop-view';
 import type { VoiceSelection } from './live/result-destination';
+import { canRead } from './live/vault-tools';
 import { desktopVoiceAnchor, VAULT_VOICE_VIEW_TYPE } from './live/desktop-workspace';
 import { FoldLayoutController, type FoldPose } from './foldLayout';
 import { openCurrentFileFolder } from './components/FileView/CurrentFileFolderModal';
@@ -50,6 +51,7 @@ export default class FileTreeAlternativePlugin extends Plugin {
     private unregisterFoldCommands?: () => void;
     private desktopVoiceLeaf: WorkspaceLeaf | null = null;
     private desktopVoiceOpening = false;
+    private pendingDesktopVoice?: VoiceSelection;
     private voiceUnloading = false;
     private vaultVoiceModal: VaultVoiceModal | null = null;
     settings: FileTreeAlternativePluginSettings;
@@ -434,10 +436,22 @@ export default class FileTreeAlternativePlugin extends Plugin {
         }
     }
 
+    openFolderVoice(selection: VoiceSelection): boolean {
+        const folder = selection.folderScope;
+        if (this.voiceUnloading || !folder || !canRead(folder) || !(this.app.vault.getAbstractFileByPath(folder) instanceof TFolder)) return false;
+        this.openVaultVoice({ ...selection, folder, note: '' });
+        return true;
+    }
+
     openVaultVoice(selection: VoiceSelection = { folder: '', note: '' }): void {
         if (this.voiceUnloading) return;
         if (!Platform.isMobile) { void this.openDesktopVaultVoice(selection); return; }
-        if (this.vaultVoiceModal) { this.vaultVoiceModal.setPreviewDestination(selection.previewResult); this.vaultVoiceModal.restoreChat(); return; }
+        if (this.vaultVoiceModal) {
+            if (this.vaultVoiceModal.folderScope === selection.folderScope) {
+                this.vaultVoiceModal.setPreviewDestination(selection.previewResult); this.vaultVoiceModal.restoreChat(); return;
+            }
+            this.vaultVoiceModal.shutdown();
+        }
         const modal = new VaultVoiceModal(this.app, this, selection, () => {
             if (this.vaultVoiceModal === modal) this.vaultVoiceModal = null;
         });
@@ -451,14 +465,18 @@ export default class FileTreeAlternativePlugin extends Plugin {
     }
 
     private async openDesktopVaultVoice(selection: VoiceSelection): Promise<void> {
-        if (this.desktopVoiceOpening) return;
+        if (this.desktopVoiceOpening) {
+            this.pendingDesktopVoice = selection;
+            return;
+        }
         const workspace = this.app.workspace;
         this.desktopVoiceOpening = true;
         let created: WorkspaceLeaf | null = null;
         try {
             if (this.desktopVoiceLeaf) {
                 const view = this.desktopVoiceLeaf.view;
-                if (view instanceof VaultVoiceView) view.setPreviewDestination(selection.previewResult);
+                const anchor = desktopVoiceAnchor(workspace);
+                if (view instanceof VaultVoiceView && anchor) view.attachConversation(anchor, selection);
                 await workspace.revealLeaf(this.desktopVoiceLeaf);
                 return;
             }
@@ -486,6 +504,9 @@ export default class FileTreeAlternativePlugin extends Plugin {
             if (!this.voiceUnloading) new Notice('Could not open Talk to Your Vault in the main workspace.');
         } finally {
             this.desktopVoiceOpening = false;
+            const pending = this.pendingDesktopVoice;
+            this.pendingDesktopVoice = undefined;
+            if (pending && !this.voiceUnloading) void this.openDesktopVaultVoice(pending);
         }
     }
 
