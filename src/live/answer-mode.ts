@@ -2,10 +2,10 @@ import { addResultFolderButton, handleResultFolderGesture, type BrowseResultFold
 import { mountCopyAnswer } from "./chat-controls";
 import type { VaultAnswer, VaultChatMode } from "./vault-tools";
 
-export function mountVaultChatMode(root: HTMLElement, folderScoped = false) {
+export function mountVaultChatMode(root: HTMLElement, folderScoped = false, initialMode: VaultChatMode = 'find') {
   const box = root.createDiv({cls: 'fjg-vault-chat-mode'});
   const buttons = box.createDiv({cls: 'fjg-vault-chat-mode-buttons', attr: {role:'group', 'aria-label':folderScoped ? 'Talk to Folder mode' : 'Talk to Vault mode'}});
-  let mode: VaultChatMode = 'find';
+  let mode: VaultChatMode = initialMode;
   const find = buttons.createEl('button', {text:'Find files', attr:{type:'button','data-ignore-swipe':''}});
   const answer = buttons.createEl('button', {text:'Answer with sources', attr:{type:'button','data-ignore-swipe':''}});
   const help = box.createEl('p', {cls:'fjg-vault-chat-mode-help'});

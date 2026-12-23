@@ -174,3 +174,7 @@ Shift-click any result, source, or citation to open that file’s containing fol
 ### Talk to Folder (0.1.43)
 
 Vault Control Center can open this same chat panel with a fixed, read-only folder scope. Find files and Answer with sources both include subfolders; the panel never falls back to a vault-wide search. It uses the same saved OpenAI connection and models as Talk to Vault.
+
+### Talk to Vault in the native right sidebar (0.1.44)
+
+Open Obsidian’s right sidebar and choose **Talk to Vault** in the native tab selector, or run **Talk to Vault (right sidebar)** from the command palette. This is a separate chat from the original Talk to Your Vault split/modal. It defaults to Answer with sources and a visible text composer, retains the transcript, answers and matches when the drawer is hidden, and does not start an API session or microphone until you explicitly start or send. Find mode presents matching files in the sidebar instead of automatically navigating away. Tap a source to open it, including inside the current Vault Control Center preview. The current-note label follows the workspace; **Use current note** updates an ongoing conversation. Existing model profiles, key resolution and spoken-reply preference are reused. End conversation when finished; hiding the sidebar is not the same as ending an active session.

@@ -176,14 +176,16 @@ export class VaultLiveTools {
   private results: (result: VaultSearchResult, request: VaultSearchRequest) => void;
   private evidence = new VaultAnswerEvidence();
   private mode: VaultChatMode;
+  private presentInSidebar: boolean;
   private scope?: { folder: string; allowSource?: (path: string) => boolean };
   private publish: (answer: VaultAnswer) => void;
   constructor(port: VaultPort, active: () => boolean, notice: (path: string, message: string) => void, source: (path: string) => void,
     results: (result: VaultSearchResult, request: VaultSearchRequest) => void = () => {},
     mode: VaultChatMode = 'find', publish: (answer: VaultAnswer) => void = () => {},
-    scope?: { folder: string; allowSource?: (path: string) => boolean }) {
+    scope?: { folder: string; allowSource?: (path: string) => boolean }, presentInSidebar = false) {
     this.port = port; this.active = active; this.notice = notice; this.source = source;
     this.results = results; this.mode = mode; this.publish = publish;
+    this.presentInSidebar = presentInSidebar;
     this.scope = scope ? { ...scope, folder: vaultPath(scope.folder) } : undefined;
   }
   beginQuestion(): void { if (this.mode === 'answer') this.evidence.clear(); }
@@ -223,7 +225,9 @@ export class VaultLiveTools {
     }
     const file = this.port.files().find((file) => file.path === path);
     if (!file) throw new Error('The exact file path was not found. Search again.');
-    if (name === 'open_note') { const kind = await this.port.open(path); this.source(path); return { opened: true, path, ...(kind === 'objective' ? { view: 'objective card' } : {}) }; }
+    if (name === 'open_note') {
+      if (this.presentInSidebar) { this.source(path); return { presented: true, opened: false, path, view: 'right sidebar source', instruction: 'The result is available in the sidebar. The user may tap it to open the note.' }; }
+      const kind = await this.port.open(path); this.source(path); return { opened: true, path, ...(kind === 'objective' ? { view: 'objective card' } : {}) }; }
     if (!canReadText(path)) return { path, size: file.size, error: 'Binary attachment contents are not available through text tools. You can open this file.' };
     if (file.size > 512000) throw new Error('This note is too large for live reading. Open it or use a smaller note.');
     const content = await this.port.read(path); this.check();

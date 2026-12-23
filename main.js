@@ -7457,15 +7457,16 @@ function voicePanelTitle(selection) {
 let sequence = 0;
 const prefix = Math.random().toString(36).slice(2, 8);
 /** Collapse only voice/session controls, never the conversation, composer or status. */
-function mountChatControls(root, statusClass, controlsClass, initialStatus) {
+function mountChatControls(root, statusClass, controlsClass, initialStatus, initiallyCollapsed = false) {
     const bar = root.createDiv({ cls: "fjg-chat-control-bar" });
     const status = bar.createEl("p", { cls: statusClass, text: initialStatus, attr: { role: "status", "aria-live": "polite" } });
     const actions = bar.createDiv({ cls: "fjg-chat-control-actions" });
     const id = `fjg-chat-controls-${prefix}-${++sequence}`;
-    const toggle = actions.createEl("button", { cls: "fjg-chat-control-toggle", text: "Hide controls",
-        attr: { type: "button", "aria-expanded": "true", "aria-controls": id, "data-ignore-swipe": "" } });
+    const toggle = actions.createEl("button", { cls: "fjg-chat-control-toggle", text: initiallyCollapsed ? "Show controls" : "Hide controls",
+        attr: { type: "button", "aria-expanded": String(!initiallyCollapsed), "aria-controls": id, "data-ignore-swipe": "" } });
     const controls = root.createDiv({ cls: controlsClass + " fjg-chat-control-panel",
         attr: { id, role: "group", "aria-label": "Conversation controls" } });
+    controls.hidden = initiallyCollapsed;
     toggle.addEventListener("click", () => {
         controls.hidden = !controls.hidden;
         toggle.setAttribute("aria-expanded", String(!controls.hidden));
@@ -7525,10 +7526,10 @@ function mountCopyAnswer(parent, answer, sources) {
     }));
 }
 
-function mountVaultChatMode(root, folderScoped = false) {
+function mountVaultChatMode(root, folderScoped = false, initialMode = 'find') {
     const box = root.createDiv({ cls: 'fjg-vault-chat-mode' });
     const buttons = box.createDiv({ cls: 'fjg-vault-chat-mode-buttons', attr: { role: 'group', 'aria-label': folderScoped ? 'Talk to Folder mode' : 'Talk to Vault mode' } });
-    let mode = 'find';
+    let mode = initialMode;
     const find = buttons.createEl('button', { text: 'Find files', attr: { type: 'button', 'data-ignore-swipe': '' } });
     const answer = buttons.createEl('button', { text: 'Answer with sources', attr: { type: 'button', 'data-ignore-swipe': '' } });
     const help = box.createEl('p', { cls: 'fjg-vault-chat-mode-help' });
@@ -7884,7 +7885,7 @@ function editBody(content, operation, oldText, newText) {
     return frontmatter + body.replace(oldText, () => newText);
 }
 class VaultLiveTools {
-    constructor(port, active, notice, source, results = () => { }, mode = 'find', publish = () => { }, scope) {
+    constructor(port, active, notice, source, results = () => { }, mode = 'find', publish = () => { }, scope, presentInSidebar = false) {
         this.evidence = new VaultAnswerEvidence();
         this.port = port;
         this.active = active;
@@ -7893,6 +7894,7 @@ class VaultLiveTools {
         this.results = results;
         this.mode = mode;
         this.publish = publish;
+        this.presentInSidebar = presentInSidebar;
         this.scope = scope ? Object.assign(Object.assign({}, scope), { folder: vaultPath(scope.folder) }) : undefined;
     }
     beginQuestion() { if (this.mode === 'answer')
@@ -7948,6 +7950,10 @@ class VaultLiveTools {
             if (!file)
                 throw new Error('The exact file path was not found. Search again.');
             if (name === 'open_note') {
+                if (this.presentInSidebar) {
+                    this.source(path);
+                    return { presented: true, opened: false, path, view: 'right sidebar source', instruction: 'The result is available in the sidebar. The user may tap it to open the note.' };
+                }
                 const kind = yield this.port.open(path);
                 this.source(path);
                 return Object.assign({ opened: true, path }, (kind === 'objective' ? { view: 'objective card' } : {}));
@@ -8068,12 +8074,15 @@ function searchScore(query, title, content = '') {
     return matched.length / terms.length * 100 + matched.filter(t => primary.has(t)).length * 8 + (words(title).join(' ').includes(raw.join(' ')) ? 30 : 0);
 }
 
-function liveRequest(sdp, backendModel, context, mode = "find", effort = "default", folderScoped = false) {
+function liveRequest(sdp, backendModel, context, mode = "find", effort = "default", folderScoped = false, sidebar = false) {
     const answer = mode === "answer";
     const reasoning = normalizeEffort(effort, "default");
     const folderInstruction = folderScoped ? "\n" + FOLDER_SCOPE_INSTRUCTIONS : "";
-    return { session: { model: "gpt-live-1", instructions: (answer ? ANSWER_INSTRUCTIONS : LIVE_INSTRUCTIONS) + folderInstruction,
-            delegation: { type: "responses", responses: Object.assign(Object.assign({ model: backendModel, instructions: (answer ? answerBackendInstructions(context) : backendInstructions(context)) + folderInstruction, tools: folderScoped ? (answer ? FOLDER_ANSWER_TOOLS : FOLDER_FIND_TOOLS) : (answer ? ANSWER_TOOLS : LIVE_TOOLS), tool_choice: "auto", parallel_tool_calls: false }, (reasoning === "default" ? {} : { reasoning: { effort: reasoning } })), { max_output_tokens: reasoning === "default" && !answer ? 1800 : 6000 }) } },
+    const sidebarInstruction = sidebar ? "\nRight-sidebar mode: keep all search results, answers and citations in the sidebar. open_note presents a clickable source there, not an open document. Never say the document opened unless the tool actually reports opened: true. The user can tap sources to open them." : "";
+    const selectedTools = folderScoped ? (answer ? FOLDER_ANSWER_TOOLS : FOLDER_FIND_TOOLS) : (answer ? ANSWER_TOOLS : LIVE_TOOLS);
+    const tools = sidebar ? selectedTools.map(tool => tool.name === 'open_note' ? Object.assign(Object.assign({}, tool), { description: 'Present the exact matching note or attachment as a clickable source in the right sidebar. Does not open the document or change the main workspace.' }) : tool) : selectedTools;
+    return { session: { model: "gpt-live-1", instructions: (answer ? ANSWER_INSTRUCTIONS : LIVE_INSTRUCTIONS) + folderInstruction + sidebarInstruction,
+            delegation: { type: "responses", responses: Object.assign(Object.assign({ model: backendModel, instructions: (answer ? answerBackendInstructions(context) : backendInstructions(context)) + folderInstruction + sidebarInstruction, tools, tool_choice: "auto", parallel_tool_calls: false }, (reasoning === "default" ? {} : { reasoning: { effort: reasoning } })), { max_output_tokens: reasoning === "default" && !answer ? 1800 : 6000 }) } },
         transport: { type: "webrtc", sdp } };
 }
 /** Runs in Obsidian's trusted plugin runtime, using its native HTTP API for the saved key. */
@@ -8198,7 +8207,7 @@ class VaultLiveSession {
             return destination.stream;
         });
     }
-    start(apiKey, backendModel, context, textOnly = false, mode = "find", effort = "default", folderScoped = false) {
+    start(apiKey, backendModel, context, textOnly = false, mode = "find", effort = "default", folderScoped = false, sidebar = false) {
         var _a, _b, _c, _d, _e;
         return __awaiter(this, void 0, void 0, function* () {
             if (this.disposed)
@@ -8269,7 +8278,7 @@ class VaultLiveSession {
                 this.timer = setTimeout(() => this.fail("Voice connection timed out. Check your network and API model access, then try again."), 30000);
                 const response = yield obsidian.requestUrl({ url: "https://api.openai.com/v1/live/sessions", method: "POST",
                     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-                    body: JSON.stringify(liveRequest(sdp, backendModel, context, mode, effort, folderScoped)), throw: false });
+                    body: JSON.stringify(liveRequest(sdp, backendModel, context, mode, effort, folderScoped, sidebar)), throw: false });
                 if (this.disposed)
                     return;
                 if (response.status >= 400) {
@@ -8305,6 +8314,13 @@ class VaultLiveSession {
         (_a = this.microphone) === null || _a === void 0 ? void 0 : _a.getAudioTracks().forEach((track) => { track.enabled = !muted; });
         if (this.active)
             this.setInputStatus(muted ? 'Microphone muted.' : 'Microphone on — waiting for recognized speech.');
+    }
+    currentNote(path, folder) {
+        if (!this.active)
+            return;
+        const content = 'Current workspace context (not a new question or edit request): ' + JSON.stringify({ selected_note: path, selected_folder: folder }) + '. Use the current note for references such as this note.';
+        this.send({ type: 'session.thinking.append', delegation_id: null, content });
+        this.send({ type: 'response.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: content }] } });
     }
     selectedNote(path) {
         if (!this.active)
@@ -9991,12 +10007,13 @@ class VaultSearchResultsModal extends obsidian.Modal {
 }
 
 class VaultVoicePanel {
-    constructor(app, plugin, voiceSelection, openNote, collapse) {
+    constructor(app, plugin, voiceSelection, openNote, collapse, sidebar) {
         this.app = app;
         this.plugin = plugin;
         this.voiceSelection = voiceSelection;
         this.openNote = openNote;
         this.collapse = collapse;
+        this.sidebar = sidebar;
         this.closed = false;
         this.muted = false;
         this.pendingText = '';
@@ -10014,14 +10031,50 @@ class VaultVoicePanel {
             }))(path);
         };
     }
+    revealSidebarResult(el) {
+        const root = this.sidebarRoot;
+        if (!root || !root.isConnected || !root.getBoundingClientRect().height || root.ownerDocument.activeElement === this.textInput)
+            return;
+        const top = el.getBoundingClientRect().top - root.getBoundingClientRect().top;
+        if (top < 0 || top + el.getBoundingClientRect().height > root.clientHeight - 100)
+            root.scrollTop += top - 12;
+    }
+    refreshContextLabel() {
+        var _a;
+        if (!this.sidebar)
+            return;
+        const current = this.sidebar.currentContext();
+        (_a = this.contextLabel) === null || _a === void 0 ? void 0 : _a.setText(current.note ? 'Current note: ' + current.note : current.folder ? 'Current folder: ' + current.folder : 'Context: Entire vault');
+    }
+    updateContext(notifySession = false) {
+        var _a, _b;
+        if (!this.sidebar)
+            return;
+        const current = this.sidebar.currentContext();
+        const changed = current.note !== this.voiceSelection.note || current.folder !== this.voiceSelection.folder;
+        this.voiceSelection.note = current.note;
+        this.voiceSelection.folder = current.folder;
+        (_a = this.contextLabel) === null || _a === void 0 ? void 0 : _a.setText(current.note ? 'Current note: ' + current.note : current.folder ? 'Current folder: ' + current.folder : 'Context: Entire vault');
+        if (notifySession && changed && ((_b = this.session) === null || _b === void 0 ? void 0 : _b.active))
+            this.session.currentNote(current.note, current.folder);
+    }
     mount(root) {
         var _a;
+        if (this.sidebar) {
+            this.sidebarRoot = root;
+            const context = root.createDiv({ cls: 'fjg-vault-sidebar-context' });
+            this.contextLabel = context.createEl('p', { cls: 'fjg-vault-live-caption' });
+            context.createEl('button', { text: 'Use current note', attr: { type: 'button' } }).addEventListener('click', () => this.updateContext(true));
+            this.updateContext();
+        }
         if (this.voiceSelection.folderScope)
             root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Folder: ' + this.voiceSelection.folderScope + ' · Includes subfolders · Read-only' });
-        root.createEl('p', { cls: 'fjg-vault-live-intro', text: this.voiceSelection.folderScope ? 'Find files or ask for answers with sources from this folder.' : 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
-        root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Starting voice or sending text shares your messages and relevant note excerpts with OpenAI. Typing keeps the microphone off unless you turn it on. API charges may apply. ' + (((_a = this.plugin.settings.liveApiKey) === null || _a === void 0 ? void 0 : _a.trim()) ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
-        this.chatMode = mountVaultChatMode(root, !!this.voiceSelection.folderScope);
-        const { actions: chatActions, status, controls } = mountChatControls(root, 'fjg-vault-live-status', "fjg-vault-live-controls", 'Microphone off — press Start conversation');
+        if (!this.sidebar)
+            root.createEl('p', { cls: 'fjg-vault-live-intro', text: this.voiceSelection.folderScope ? 'Find files or ask for answers with sources from this folder.' : 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
+        if (!this.sidebar)
+            root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Starting voice or sending text shares your messages and relevant note excerpts with OpenAI. Typing keeps the microphone off unless you turn it on. API charges may apply. ' + (((_a = this.plugin.settings.liveApiKey) === null || _a === void 0 ? void 0 : _a.trim()) ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
+        this.chatMode = mountVaultChatMode(root, !!this.voiceSelection.folderScope, this.sidebar ? 'answer' : 'find');
+        const { actions: chatActions, status, controls } = mountChatControls(root, 'fjg-vault-live-status', "fjg-vault-live-controls", this.sidebar ? 'Microphone off' : 'Microphone off — press Start conversation', !!this.sidebar);
         this.status = status;
         this.coverage = root.createEl('p', { cls: 'fjg-vault-live-coverage', attr: { role: 'status' } });
         this.startButton = controls.createEl('button', { text: 'Start conversation', cls: 'mod-cta' });
@@ -10051,10 +10104,25 @@ class VaultVoicePanel {
         this.stopSpokenReplies = mountSpokenReplies(controls.createEl('button', { text: 'Speak replies', type: 'button' }), this.audio, true);
         const type = chatActions.createEl('button', { text: 'Type a message', type: 'button', attr: { 'aria-expanded': 'false' } });
         const composer = root.createEl('form', { cls: 'fjg-vault-live-composer' });
-        composer.hidden = true;
+        composer.hidden = !this.sidebar;
+        if (this.sidebar) {
+            type.hidden = true;
+            type.setAttribute('aria-expanded', 'true');
+        }
         const label = composer.createEl('label', { text: 'Message to your vault assistant' });
         this.textInput = label.createEl('textarea', { placeholder: 'Type your question or request…', attr: { 'aria-label': 'Message to your vault assistant', rows: '2', maxlength: '8000', enterkeyhint: 'send', autocapitalize: 'none' } });
         this.sendButton = composer.createEl('button', { text: 'Send message', type: 'submit', cls: 'mod-cta' });
+        if (this.sidebar) {
+            const bar = chatActions.parentElement;
+            if (bar)
+                root.insertBefore(composer, bar);
+            const row = composer.createDiv({ cls: 'fjg-vault-sidebar-compose-actions' });
+            const toggle = chatActions.querySelector('.fjg-chat-control-toggle');
+            if (toggle)
+                row.appendChild(toggle);
+            row.appendChild(this.sendButton);
+            composer.createEl('p', { cls: 'fjg-vault-sidebar-privacy', text: 'Sending uses OpenAI with relevant note excerpts; API charges may apply. Typing leaves the mic off.' });
+        }
         type.addEventListener('click', () => {
             composer.hidden = !composer.hidden;
             type.setAttribute('aria-expanded', String(!composer.hidden));
@@ -10099,6 +10167,7 @@ class VaultVoicePanel {
                 this.textInput.focus();
                 return;
             }
+            this.updateContext(true);
             if ((_a = this.session) === null || _a === void 0 ? void 0 : _a.active)
                 this.sendText(text);
             else {
@@ -10113,6 +10182,8 @@ class VaultVoicePanel {
             this.session.sendText(text);
             if (this.textInput.value.trim() === text)
                 this.textInput.value = '';
+            if (this.sidebar)
+                this.textInput.blur();
         }
         catch (error) {
             this.status.setText(error instanceof Error ? error.message : 'Could not send the message.');
@@ -10127,6 +10198,7 @@ class VaultVoicePanel {
         return __awaiter(this, void 0, void 0, function* () {
             if (this.closed || this.startButton.disabled)
                 return;
+            this.updateContext();
             this.startButton.disabled = true;
             (_a = this.session) === null || _a === void 0 ? void 0 : _a.dispose();
             this.muted = false;
@@ -10162,7 +10234,7 @@ class VaultVoicePanel {
                 if (mode === "find")
                     this.showResults(result, request, session, tools);
             }, mode, result => this.addAnswer(result), this.voiceSelection.folderScope
-                ? { folder: this.voiceSelection.folderScope, allowSource: this.voiceSelection.allowSource } : undefined);
+                ? { folder: this.voiceSelection.folderScope, allowSource: this.voiceSelection.allowSource } : undefined, !!this.sidebar);
             session = new VaultLiveSession(this.audio, {
                 state: (state, message) => this.setState(state, message),
                 busy: busy => { this.backendBusy = busy; if (!this.closed)
@@ -10181,9 +10253,9 @@ class VaultVoicePanel {
                     return;
                 const context = JSON.stringify({ vault: this.app.vault.getName(), local_date: new Date().toLocaleDateString('en-CA'),
                     time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, selected_folder: this.voiceSelection.folder,
-                    selected_note: voiceNoteContext(this.voiceSelection, (_c = this.app.workspace.getActiveFile()) === null || _c === void 0 ? void 0 : _c.path),
+                    selected_note: voiceNoteContext(this.voiceSelection, this.sidebar ? '' : (_c = this.app.workspace.getActiveFile()) === null || _c === void 0 ? void 0 : _c.path),
                     search_scope: this.voiceSelection.folderScope ? 'Only the selected folder and its subfolders' : 'Entire vault unless the user requests a folder' });
-                yield session.start(key, backend.model, context, textOnly, mode, backend.effort, !!this.voiceSelection.folderScope);
+                yield session.start(key, backend.model, context, textOnly, mode, backend.effort, !!this.voiceSelection.folderScope, !!this.sidebar);
             }
             catch (_d) {
                 session.dispose();
@@ -10208,6 +10280,7 @@ class VaultVoicePanel {
                 this.inlineResults.update(result, request);
             else
                 this.inlineResults = new VaultSearchResultsList(this.resultsHost, result, request, choose, more, true, this.browseResultFolder);
+            this.revealSidebarResult(this.resultsHost);
             return;
         }
         if (this.resultsModal) {
@@ -10261,6 +10334,8 @@ class VaultVoicePanel {
         appendVaultAnswer(this.answers, result, path => this.showNote(path).then(() => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.selectedNote(path); }), () => this.status.setText('The cited note could not be opened.'), this.browseResultFolder);
         while (this.answers.childElementCount > 12)
             (_a = this.answers.firstElementChild) === null || _a === void 0 ? void 0 : _a.remove();
+        if (this.answers.lastElementChild instanceof HTMLElement)
+            this.revealSidebarResult(this.answers.lastElementChild);
     }
     addSource(path) {
         if (this.closed || this.sourcePaths.has(path))
@@ -10362,6 +10437,95 @@ class VaultVoiceView extends obsidian.ItemView {
         this.panel = undefined;
         this.contentEl.empty();
         this.contentEl.removeClass('fjg-vault-live-pane');
+    }
+}
+
+const VAULT_VOICE_SIDEBAR_TYPE = 'fjg-file-focus-duo-vault-voice-sidebar';
+const DASHBOARD_TYPE = 'fjg-vault-control-center';
+function dashboardBridge(app) {
+    var _a, _b, _c;
+    const host = app;
+    return (_c = (_b = (_a = host.plugins) === null || _a === void 0 ? void 0 : _a.getPlugin) === null || _b === void 0 ? void 0 : _b.call(_a, 'vault-control-center')) === null || _c === void 0 ? void 0 : _c.companionBridge;
+}
+function sidebarVoiceContext(app) {
+    var _a, _b, _c, _d;
+    const workspace = app.workspace;
+    // Mobile's active leaf can be a stale, hidden tab after routing into VCC.
+    // Its most-recent root leaf is the visible document lane; never mistake a drawer for it.
+    const recent = obsidian.Platform.isMobile ? workspace.getMostRecentLeaf(workspace.rootSplit) : null;
+    const anchor = recent && recent.getRoot() === workspace.rootSplit && recent.getViewState().type !== VAULT_VOICE_VIEW_TYPE
+        ? recent : desktopVoiceAnchor(workspace);
+    if ((anchor === null || anchor === void 0 ? void 0 : anchor.getViewState().type) === DASHBOARD_TYPE) {
+        const current = (_a = dashboardBridge(app)) === null || _a === void 0 ? void 0 : _a.context(anchor);
+        return { anchor, selection: { folder: (current === null || current === void 0 ? void 0 : current.folder.path) === '/' ? '' : (current === null || current === void 0 ? void 0 : current.folder.path) || '', note: ((_b = current === null || current === void 0 ? void 0 : current.file) === null || _b === void 0 ? void 0 : _b.path) || '' } };
+    }
+    const path = (_c = anchor === null || anchor === void 0 ? void 0 : anchor.getViewState().state) === null || _c === void 0 ? void 0 : _c.file;
+    const file = typeof path === 'string' ? app.vault.getAbstractFileByPath(path) : null;
+    const readable = file instanceof obsidian.TFile && canRead(file.path);
+    const folder = readable ? ((_d = file.parent) === null || _d === void 0 ? void 0 : _d.path) || '' : '';
+    return { anchor, selection: { folder: folder === '/' ? '' : folder, note: readable ? file.path : '' } };
+}
+/** A separate native right drawer tab. Its chat never shares the root split's
+ * state or recreates itself when the drawer closes and reopens. */
+class VaultVoiceSidebarView extends obsidian.ItemView {
+    constructor(leaf, plugin) {
+        super(leaf);
+        this.plugin = plugin;
+    }
+    getViewType() { return VAULT_VOICE_SIDEBAR_TYPE; }
+    getDisplayText() { return 'Talk to Vault'; }
+    getIcon() { return 'message-circle'; }
+    onOpen() {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (this.panel)
+                return;
+            this.contentEl.empty();
+            this.contentEl.addClass('fjg-vault-live-pane', 'fjg-vault-voice-sidebar');
+            this.contentEl.createEl('h2', { text: 'Talk to Vault' });
+            const selection = sidebarVoiceContext(this.app).selection;
+            this.panel = new VaultVoicePanel(this.app, this.plugin, selection, (file) => __awaiter(this, void 0, void 0, function* () {
+                var _a;
+                const { anchor } = sidebarVoiceContext(this.app);
+                if (!anchor)
+                    throw new UnsupportedVoiceNote();
+                if (anchor.getViewState().type === DASHBOARD_TYPE) {
+                    const bridge = dashboardBridge(this.app);
+                    if (!bridge)
+                        throw new UnsupportedVoiceNote();
+                    return openHostedVoiceResult(path => {
+                        const current = this.app.vault.getAbstractFileByPath(path);
+                        return current instanceof obsidian.TFile && current === file ? bridge.preview(anchor, current) : Promise.resolve(false);
+                    }, file.path);
+                }
+                if (!hasDesktopVoiceFileView(this.app, file))
+                    throw new UnsupportedVoiceNote();
+                if (!this.notePane || this.noteAnchor !== anchor) {
+                    (_a = this.notePane) === null || _a === void 0 ? void 0 : _a.close();
+                    this.noteAnchor = anchor;
+                    this.notePane = new DesktopVoiceNotePane(this.app.workspace, this.leaf, anchor);
+                }
+                return this.notePane.open(file, path => this.app.vault.getAbstractFileByPath(path) === file, () => objectiveCardFor(this.app, file));
+            }), undefined, { currentContext: () => sidebarVoiceContext(this.app).selection });
+            this.panel.mount(this.contentEl);
+            this.registerEvent(this.app.workspace.on('active-leaf-change', () => { var _a; return (_a = this.panel) === null || _a === void 0 ? void 0 : _a.refreshContextLabel(); }));
+            this.registerEvent(this.app.workspace.on('file-open', () => { var _a; return (_a = this.panel) === null || _a === void 0 ? void 0 : _a.refreshContextLabel(); }));
+            this.registerEvent(this.app.workspace.on('layout-change', () => { var _a; return (_a = this.panel) === null || _a === void 0 ? void 0 : _a.refreshContextLabel(); }));
+            this.registerEvent(this.app.workspace.on('fjg-vcc:companion-context-v1', () => { var _a; return (_a = this.panel) === null || _a === void 0 ? void 0 : _a.refreshContextLabel(); }));
+        });
+    }
+    refreshContext() { var _a; (_a = this.panel) === null || _a === void 0 ? void 0 : _a.refreshContextLabel(); }
+    onClose() {
+        return __awaiter(this, void 0, void 0, function* () { this.shutdown(); });
+    }
+    shutdown() {
+        var _a, _b;
+        (_a = this.panel) === null || _a === void 0 ? void 0 : _a.close(true);
+        this.panel = undefined;
+        (_b = this.notePane) === null || _b === void 0 ? void 0 : _b.close();
+        this.notePane = undefined;
+        this.noteAnchor = undefined;
+        this.contentEl.empty();
+        this.contentEl.removeClass('fjg-vault-live-pane', 'fjg-vault-voice-sidebar');
     }
 }
 
@@ -11104,6 +11268,10 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
                     this.desktopVoiceLeaf = null;
             }));
             this.addCommand({ id: 'talk-to-vault', name: 'Talk to Your Vault', callback: () => this.openVaultVoice() });
+            this.registerView(VAULT_VOICE_SIDEBAR_TYPE, leaf => new VaultVoiceSidebarView(leaf, this));
+            this.addCommand({ id: 'talk-to-vault-right-sidebar', name: 'Talk to Vault (right sidebar)', callback: () => { void this.openVaultVoiceSidebar(); } });
+            this.app.workspace.onLayoutReady(() => { if (!this.voiceUnloading)
+                void this.openVaultVoiceSidebar(false); });
             this.addCommand({
                 id: BROWSE_CURRENT_FOLDER_COMMAND,
                 name: BROWSE_CURRENT_FOLDER_NAME,
@@ -11271,6 +11439,11 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
         else
             desktopVoice === null || desktopVoice === void 0 ? void 0 : desktopVoice.detach();
         this.app.workspace.detachLeavesOfType(VAULT_VOICE_VIEW_TYPE);
+        for (const leaf of this.app.workspace.getLeavesOfType(VAULT_VOICE_SIDEBAR_TYPE)) {
+            if (leaf.view instanceof VaultVoiceSidebarView)
+                leaf.view.shutdown();
+        }
+        this.app.workspace.detachLeavesOfType(VAULT_VOICE_SIDEBAR_TYPE);
         if (this.foldController)
             this.stopFoldLayout();
         (_a = this.vaultVoiceModal) === null || _a === void 0 ? void 0 : _a.shutdown();
@@ -11458,6 +11631,60 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
             yield this.saveSettings();
             if (value && this.shouldFollowActiveFile()) {
                 this.dispatchActiveFileChange(this.app.workspace.getActiveFile());
+            }
+        });
+    }
+    /** Register in the real right-hand sidebar selector without revealing it at startup. */
+    openVaultVoiceSidebar(reveal = true) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (this.voiceUnloading)
+                return false;
+            const workspace = this.app.workspace;
+            if (!this.sidebarVoiceOpening) {
+                this.sidebarVoiceOpening = (() => __awaiter(this, void 0, void 0, function* () {
+                    const existing = workspace.getLeavesOfType(VAULT_VOICE_SIDEBAR_TYPE)[0];
+                    if (existing)
+                        return existing;
+                    const leaf = workspace.getRightLeaf(false);
+                    if (!leaf)
+                        return null;
+                    try {
+                        yield leaf.setViewState({ type: VAULT_VOICE_SIDEBAR_TYPE });
+                        if (this.voiceUnloading) {
+                            leaf.detach();
+                            return null;
+                        }
+                        return leaf;
+                    }
+                    catch (_b) {
+                        leaf.detach();
+                        return null;
+                    }
+                }))();
+            }
+            const opening = this.sidebarVoiceOpening;
+            try {
+                const leaf = yield opening;
+                if (!leaf || this.voiceUnloading) {
+                    if (reveal && !this.voiceUnloading)
+                        new obsidian.Notice('Talk to Vault could not open the right sidebar.');
+                    return false;
+                }
+                if (reveal) {
+                    yield workspace.revealLeaf(leaf);
+                    if (leaf.view instanceof VaultVoiceSidebarView)
+                        leaf.view.refreshContext();
+                }
+                return true;
+            }
+            catch (_a) {
+                if (reveal && !this.voiceUnloading)
+                    new obsidian.Notice('Talk to Vault could not reveal the right sidebar.');
+                return false;
+            }
+            finally {
+                if (this.sidebarVoiceOpening === opening)
+                    this.sidebarVoiceOpening = undefined;
             }
         });
     }

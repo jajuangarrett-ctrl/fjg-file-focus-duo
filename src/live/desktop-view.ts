@@ -12,7 +12,7 @@ import { VaultLiveTools, type VaultPort, type VaultSearchRequest, type VaultSear
 import { VaultSearchResultsList, VaultSearchResultsModal } from './desktop-search-results';
 import { DesktopVoiceNotePane, hasDesktopVoiceFileView, SupersededVoiceNavigation, UnsupportedVoiceNote, VAULT_VOICE_VIEW_TYPE } from './desktop-workspace';
 
-class VaultVoicePanel {
+export class VaultVoicePanel {
   private session?: VaultLiveSession;
   private closed = false;
   private muted = false;
@@ -42,14 +42,44 @@ class VaultVoicePanel {
   constructor(private app: App, private plugin: FileTreeAlternativePlugin,
     private voiceSelection: VoiceSelection,
     private openNote: (file: TFile) => Promise<OpenedVaultResult>,
-    private collapse?: (compact: boolean) => void) {}
+    private collapse?: (compact: boolean) => void,
+    private sidebar?: { currentContext: () => VoiceSelection }) {}
+
+  private contextLabel?: HTMLElement;
+  private sidebarRoot?: HTMLElement;
+  private revealSidebarResult(el: HTMLElement): void {
+    const root = this.sidebarRoot;
+    if (!root || !root.isConnected || !root.getBoundingClientRect().height || root.ownerDocument.activeElement === this.textInput) return;
+    const top = el.getBoundingClientRect().top - root.getBoundingClientRect().top;
+    if (top < 0 || top + el.getBoundingClientRect().height > root.clientHeight - 100) root.scrollTop += top - 12;
+  }
+  refreshContextLabel(): void {
+    if (!this.sidebar) return;
+    const current = this.sidebar.currentContext();
+    this.contextLabel?.setText(current.note ? 'Current note: ' + current.note : current.folder ? 'Current folder: ' + current.folder : 'Context: Entire vault');
+  }
+  private updateContext(notifySession = false): void {
+    if (!this.sidebar) return;
+    const current = this.sidebar.currentContext();
+    const changed = current.note !== this.voiceSelection.note || current.folder !== this.voiceSelection.folder;
+    this.voiceSelection.note = current.note; this.voiceSelection.folder = current.folder;
+    this.contextLabel?.setText(current.note ? 'Current note: ' + current.note : current.folder ? 'Current folder: ' + current.folder : 'Context: Entire vault');
+    if (notifySession && changed && this.session?.active) this.session.currentNote(current.note, current.folder);
+  }
 
   mount(root: HTMLElement): void {
+    if (this.sidebar) {
+      this.sidebarRoot = root;
+      const context = root.createDiv({ cls: 'fjg-vault-sidebar-context' });
+      this.contextLabel = context.createEl('p', { cls: 'fjg-vault-live-caption' });
+      context.createEl('button', { text: 'Use current note', attr: { type: 'button' } }).addEventListener('click', () => this.updateContext(true));
+      this.updateContext();
+    }
     if (this.voiceSelection.folderScope) root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Folder: ' + this.voiceSelection.folderScope + ' · Includes subfolders · Read-only' });
-    root.createEl('p', { cls: 'fjg-vault-live-intro', text: this.voiceSelection.folderScope ? 'Find files or ask for answers with sources from this folder.' : 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
-    root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Starting voice or sending text shares your messages and relevant note excerpts with OpenAI. Typing keeps the microphone off unless you turn it on. API charges may apply. ' + (this.plugin.settings.liveApiKey?.trim() ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
-    this.chatMode = mountVaultChatMode(root, !!this.voiceSelection.folderScope);
-    const { actions: chatActions, status, controls } = mountChatControls(root, 'fjg-vault-live-status', "fjg-vault-live-controls", 'Microphone off — press Start conversation');
+    if (!this.sidebar) root.createEl('p', { cls: 'fjg-vault-live-intro', text: this.voiceSelection.folderScope ? 'Find files or ask for answers with sources from this folder.' : 'Find notes, or get read-only answers with sources. Explicit edits in Find files save immediately.' });
+    if (!this.sidebar) root.createEl('p', { cls: 'fjg-vault-live-caption', text: 'Starting voice or sending text shares your messages and relevant note excerpts with OpenAI. Typing keeps the microphone off unless you turn it on. API charges may apply. ' + (this.plugin.settings.liveApiKey?.trim() ? 'Uses the key saved in File Focus Duo.' : 'Uses the key saved in Objective Manager for this conversation without copying or saving it in Duo.') });
+    this.chatMode = mountVaultChatMode(root, !!this.voiceSelection.folderScope, this.sidebar ? 'answer' : 'find');
+    const { actions: chatActions, status, controls } = mountChatControls(root, 'fjg-vault-live-status', "fjg-vault-live-controls", this.sidebar ? 'Microphone off' : 'Microphone off — press Start conversation', !!this.sidebar);
     this.status = status;
     this.coverage = root.createEl('p', { cls: 'fjg-vault-live-coverage', attr: { role: 'status' } });
     this.startButton = controls.createEl('button', { text: 'Start conversation', cls: 'mod-cta' });
@@ -73,10 +103,20 @@ class VaultVoicePanel {
     this.stopSpokenReplies = mountSpokenReplies(controls.createEl('button', { text: 'Speak replies', type: 'button' }), this.audio, true);
     const type = chatActions.createEl('button', { text: 'Type a message', type: 'button', attr: { 'aria-expanded': 'false' } });
     const composer = root.createEl('form', { cls: 'fjg-vault-live-composer' });
-    composer.hidden = true;
+    composer.hidden = !this.sidebar;
+    if (this.sidebar) { type.hidden = true; type.setAttribute('aria-expanded', 'true'); }
     const label = composer.createEl('label', { text: 'Message to your vault assistant' });
     this.textInput = label.createEl('textarea', { placeholder: 'Type your question or request…', attr: { 'aria-label': 'Message to your vault assistant', rows: '2', maxlength: '8000', enterkeyhint: 'send', autocapitalize: 'none' } });
     this.sendButton = composer.createEl('button', { text: 'Send message', type: 'submit', cls: 'mod-cta' });
+    if (this.sidebar) {
+      const bar = chatActions.parentElement;
+      if (bar) root.insertBefore(composer, bar);
+      const row = composer.createDiv({cls: 'fjg-vault-sidebar-compose-actions'});
+      const toggle = chatActions.querySelector<HTMLButtonElement>('.fjg-chat-control-toggle');
+      if (toggle) row.appendChild(toggle);
+      row.appendChild(this.sendButton);
+      composer.createEl('p', { cls: 'fjg-vault-sidebar-privacy', text: 'Sending uses OpenAI with relevant note excerpts; API charges may apply. Typing leaves the mic off.' });
+    }
     type.addEventListener('click', () => {
       composer.hidden = !composer.hidden;
       type.setAttribute('aria-expanded', String(!composer.hidden));
@@ -106,6 +146,7 @@ class VaultVoicePanel {
     if (this.closed || this.sendButton.disabled) return;
     const text = this.textInput.value.trim();
     if (!text) { this.status.setText('Type a message first.'); this.textInput.focus(); return; }
+    this.updateContext(true);
     if (this.session?.active) this.sendText(text);
     else { this.pendingText = text; await this.start(true); }
   }
@@ -114,6 +155,7 @@ class VaultVoicePanel {
       this.lastText = undefined;
       this.session!.sendText(text);
       if (this.textInput.value.trim() === text) this.textInput.value = '';
+      if (this.sidebar) this.textInput.blur();
     } catch (error) { this.status.setText(error instanceof Error ? error.message : 'Could not send the message.'); }
   }
   private refreshSend(): void {
@@ -122,6 +164,7 @@ class VaultVoicePanel {
   }
   async start(textOnly = false): Promise<void> {
     if (this.closed || this.startButton.disabled) return;
+    this.updateContext();
     this.startButton.disabled = true; this.session?.dispose(); this.muted = false; this.backendBusy = false;
     this.inlineResults = undefined; this.resultsHost?.empty();
     this.muteButton.setText('Mute microphone'); this.muteButton.setAttribute('aria-pressed', 'false');
@@ -147,7 +190,7 @@ class VaultVoicePanel {
       this.coverage.setText(result.coverage);
       if (mode === "find") this.showResults(result, request, session, tools);
     }, mode, result => this.addAnswer(result), this.voiceSelection.folderScope
-      ? { folder: this.voiceSelection.folderScope, allowSource: this.voiceSelection.allowSource } : undefined);
+      ? { folder: this.voiceSelection.folderScope, allowSource: this.voiceSelection.allowSource } : undefined, !!this.sidebar);
     session = new VaultLiveSession(this.audio, {
       state: (state, message) => this.setState(state, message),
       busy: busy => { this.backendBusy = busy; if (!this.closed) this.refreshSend(); },
@@ -162,9 +205,9 @@ class VaultVoicePanel {
       if (this.closed || this.session !== session) return;
       const context = JSON.stringify({ vault: this.app.vault.getName(), local_date: new Date().toLocaleDateString('en-CA'),
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, selected_folder: this.voiceSelection.folder,
-        selected_note: voiceNoteContext(this.voiceSelection, this.app.workspace.getActiveFile()?.path),
+        selected_note: voiceNoteContext(this.voiceSelection, this.sidebar ? '' : this.app.workspace.getActiveFile()?.path),
         search_scope: this.voiceSelection.folderScope ? 'Only the selected folder and its subfolders' : 'Entire vault unless the user requests a folder' });
-      await session.start(key, backend.model, context, textOnly, mode, backend.effort, !!this.voiceSelection.folderScope);
+      await session.start(key, backend.model, context, textOnly, mode, backend.effort, !!this.voiceSelection.folderScope, !!this.sidebar);
     } catch { session.dispose(); this.setState('error', 'Could not load the saved OpenAI key. Check File Focus Duo voice settings.'); }
   }
   private showResults(result: VaultSearchResult, request: VaultSearchRequest, session: VaultLiveSession, tools: VaultLiveTools): void {
@@ -178,6 +221,7 @@ class VaultVoicePanel {
     if (this.resultsHost) {
       if (this.inlineResults) this.inlineResults.update(result, request);
       else this.inlineResults = new VaultSearchResultsList(this.resultsHost, result, request, choose, more, true, this.browseResultFolder);
+      this.revealSidebarResult(this.resultsHost);
       return;
     }
     if (this.resultsModal) { this.resultsModal.update(result, request); return; }
@@ -219,6 +263,7 @@ class VaultVoicePanel {
       path => this.showNote(path).then(() => this.session?.selectedNote(path)),
       () => this.status.setText('The cited note could not be opened.'), this.browseResultFolder);
     while (this.answers.childElementCount > 12) this.answers.firstElementChild?.remove();
+    if (this.answers.lastElementChild instanceof HTMLElement) this.revealSidebarResult(this.answers.lastElementChild);
   }
   private addSource(path: string): void {
     if (this.closed || this.sourcePaths.has(path)) return;

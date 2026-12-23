@@ -152,3 +152,17 @@ test('folder chat cannot search, read, open, or cite outside its exact subtree, 
     }
   }
 });
+
+test('sidebar find presents a source without automatically navigating away', async () => {
+  const f = fixture({'Notes/Plan.md': 'Synthetic note'});
+  let opens = 0;
+  f.port.open = async () => { opens++; };
+  const tools = new VaultLiveTools(f.port, () => true, () => {}, path => f.sources.push(path), undefined, 'find', undefined, undefined, true);
+  const result = await tools.execute('open_note', JSON.stringify({path: 'Notes/Plan.md'})) as any;
+  assert.equal(result.presented, true);
+  assert.equal(result.opened, false);
+  assert.equal(opens, 0);
+  assert.deepEqual(f.sources, ['Notes/Plan.md']);
+  await f.tools.execute('open_note', JSON.stringify({path: 'Notes/Plan.md'}));
+  assert.equal(opens, 1, 'existing standalone Find files still opens the note');
+});

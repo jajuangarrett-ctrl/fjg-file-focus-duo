@@ -1605,3 +1605,31 @@ body:has(> .menu:not([hidden]):not(.is-hidden)) .fjgduo-vault-live-restore-dock 
   font-size: var(--font-ui-smaller, 12px);
 }
 .is-mobile .fjgduo-vault-browse-result-folder { min-height: 44px; }
+
+/* Native right sidebar: use the workspace's own sliding drawer/tab UI. */
+.fjg-vault-voice-sidebar { min-width: 0; max-width: 100%; box-sizing: border-box; overflow: auto; padding: var(--size-4-3, 12px); overscroll-behavior-y: contain; }
+.fjg-vault-voice-sidebar h2 { font-size: var(--font-ui-large); margin: 0 0 8px; }
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-context { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 8px; margin: 8px 0; }
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-context p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.fjg-vault-voice-sidebar .fjg-vault-live-controls, .fjg-vault-voice-sidebar .fjg-vault-chat-mode-buttons { flex-wrap: wrap; }
+.fjg-vault-voice-sidebar button { max-width: 100%; white-space: normal; height: auto; min-height: 34px; }
+.is-mobile .fjg-vault-voice-sidebar button { min-height: 44px; }
+.fjg-vault-voice-sidebar textarea { box-sizing: border-box; min-height: 60px; }
+.fjg-vault-voice-sidebar .fjg-vault-answer-text, .fjg-vault-voice-sidebar .fjg-vault-answer-sources, .fjg-vault-voice-sidebar .fjg-vault-live-sources, .fjg-vault-voice-sidebar .fjg-vault-search-list { overflow-wrap: anywhere; min-width: 0; }
+.fjg-vault-voice-sidebar .fjg-vault-live-transcript { max-height: 25vh; }
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-context { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-context p { flex: 1 1 150px; margin: 0; font-size: var(--font-ui-small); }
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-context button { flex: 0 0 auto; font-size: var(--font-ui-small); }
+.fjg-vault-voice-sidebar .fjg-vault-chat-mode { margin: 6px 0; }
+.fjg-vault-voice-sidebar .fjg-vault-chat-mode-help, .fjg-vault-voice-sidebar .fjg-vault-sidebar-privacy { margin: 4px 0; color: var(--text-muted); font-size: var(--font-ui-smaller, 12px); line-height: 1.35; }
+.fjg-vault-voice-sidebar .fjg-vault-live-composer { display: grid; gap: 4px; }
+.fjg-vault-voice-sidebar .fjg-vault-live-composer label { font-size: var(--font-ui-small); }
+.fjg-vault-voice-sidebar .fjg-vault-live-composer .mod-cta { justify-self: end; min-width: 110px; }
+.fjg-vault-voice-sidebar .fjg-chat-control-actions button[hidden] { display: none !important; }
+.fjg-vault-voice-sidebar .fjg-vault-chat-mode-buttons button[aria-pressed="true"] { color: var(--text-on-accent); }
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-context p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.fjg-vault-voice-sidebar .fjg-vault-live-composer textarea { background: var(--background-primary-alt); color: var(--text-normal); border: 1px solid var(--background-modifier-border-hover, var(--background-modifier-border)); border-radius: 8px; padding: 8px; }
+.fjg-vault-voice-sidebar .fjg-vault-live-composer textarea::placeholder { color: var(--text-muted); opacity: 1; }
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-compose-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
+.fjg-vault-voice-sidebar .fjg-chat-control-bar { margin: 4px 0; min-height: 0; }
+.fjg-vault-voice-sidebar .fjg-chat-control-actions:empty { display: none; }

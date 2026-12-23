@@ -2,15 +2,16 @@ let sequence = 0;
 const prefix = Math.random().toString(36).slice(2, 8);
 
 /** Collapse only voice/session controls, never the conversation, composer or status. */
-export function mountChatControls(root: HTMLElement, statusClass: string, controlsClass: string, initialStatus: string) {
+export function mountChatControls(root: HTMLElement, statusClass: string, controlsClass: string, initialStatus: string, initiallyCollapsed = false) {
   const bar = root.createDiv({ cls: "fjg-chat-control-bar" });
   const status = bar.createEl("p", { cls: statusClass, text: initialStatus, attr: { role: "status", "aria-live": "polite" } });
   const actions = bar.createDiv({ cls: "fjg-chat-control-actions" });
   const id = `fjg-chat-controls-${prefix}-${++sequence}`;
-  const toggle = actions.createEl("button", { cls: "fjg-chat-control-toggle", text: "Hide controls",
-    attr: { type: "button", "aria-expanded": "true", "aria-controls": id, "data-ignore-swipe": "" } });
+  const toggle = actions.createEl("button", { cls: "fjg-chat-control-toggle", text: initiallyCollapsed ? "Show controls" : "Hide controls",
+    attr: { type: "button", "aria-expanded": String(!initiallyCollapsed), "aria-controls": id, "data-ignore-swipe": "" } });
   const controls = root.createDiv({ cls: controlsClass + " fjg-chat-control-panel",
     attr: { id, role: "group", "aria-label": "Conversation controls" } });
+  controls.hidden = initiallyCollapsed;
   toggle.addEventListener("click", () => {
     controls.hidden = !controls.hidden;
     toggle.setAttribute("aria-expanded", String(!controls.hidden));

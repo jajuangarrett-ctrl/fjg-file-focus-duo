@@ -15,13 +15,16 @@ export interface LiveCallbacks {
   execute: (name: string, args: string, id: string) => Promise<unknown>;
 }
 
-export function liveRequest(sdp: string, backendModel: string, context: string, mode: VaultChatMode = "find", effort: ReasoningEffort = "default", folderScoped = false) {
+export function liveRequest(sdp: string, backendModel: string, context: string, mode: VaultChatMode = "find", effort: ReasoningEffort = "default", folderScoped = false, sidebar = false) {
   const answer = mode === "answer";
   const reasoning = normalizeEffort(effort, "default");
   const folderInstruction = folderScoped ? "\n" + FOLDER_SCOPE_INSTRUCTIONS : "";
-  return { session: { model: "gpt-live-1", instructions: (answer ? ANSWER_INSTRUCTIONS : LIVE_INSTRUCTIONS) + folderInstruction,
-    delegation: { type: "responses", responses: { model: backendModel, instructions: (answer ? answerBackendInstructions(context) : backendInstructions(context)) + folderInstruction,
-      tools: folderScoped ? (answer ? FOLDER_ANSWER_TOOLS : FOLDER_FIND_TOOLS) : (answer ? ANSWER_TOOLS : LIVE_TOOLS), tool_choice: "auto", parallel_tool_calls: false,
+  const sidebarInstruction = sidebar ? "\nRight-sidebar mode: keep all search results, answers and citations in the sidebar. open_note presents a clickable source there, not an open document. Never say the document opened unless the tool actually reports opened: true. The user can tap sources to open them." : "";
+  const selectedTools = folderScoped ? (answer ? FOLDER_ANSWER_TOOLS : FOLDER_FIND_TOOLS) : (answer ? ANSWER_TOOLS : LIVE_TOOLS);
+  const tools = sidebar ? selectedTools.map(tool => tool.name === 'open_note' ? { ...tool, description: 'Present the exact matching note or attachment as a clickable source in the right sidebar. Does not open the document or change the main workspace.' } : tool) : selectedTools;
+  return { session: { model: "gpt-live-1", instructions: (answer ? ANSWER_INSTRUCTIONS : LIVE_INSTRUCTIONS) + folderInstruction + sidebarInstruction,
+    delegation: { type: "responses", responses: { model: backendModel, instructions: (answer ? answerBackendInstructions(context) : backendInstructions(context)) + folderInstruction + sidebarInstruction,
+      tools, tool_choice: "auto", parallel_tool_calls: false,
       ...(reasoning === "default" ? {} : { reasoning: { effort: reasoning } }),
       max_output_tokens: reasoning === "default" && !answer ? 1800 : 6000 } } },
     transport: { type: "webrtc", sdp } };
@@ -128,7 +131,7 @@ export class VaultLiveSession {
     return destination.stream;
   }
 
-  async start(apiKey: string, backendModel: string, context: string, textOnly = false, mode: VaultChatMode = "find", effort: ReasoningEffort = "default", folderScoped = false): Promise<void> {
+  async start(apiKey: string, backendModel: string, context: string, textOnly = false, mode: VaultChatMode = "find", effort: ReasoningEffort = "default", folderScoped = false, sidebar = false): Promise<void> {
     if (this.disposed) return;
     this.textOnly = textOnly;
     this.callbacks.state("connecting", textOnly ? "Connecting for typed messages… Microphone off." : "Connecting… Please wait before speaking.");
@@ -177,7 +180,7 @@ export class VaultLiveSession {
       this.timer = setTimeout(() => this.fail("Voice connection timed out. Check your network and API model access, then try again."), 30000);
       const response = await requestUrl({ url: "https://api.openai.com/v1/live/sessions", method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify(liveRequest(sdp, backendModel, context, mode, effort, folderScoped)), throw: false });
+        body: JSON.stringify(liveRequest(sdp, backendModel, context, mode, effort, folderScoped, sidebar)), throw: false });
       if (this.disposed) return;
       if (response.status >= 400) {
         let error: { code?: unknown; type?: unknown } | undefined;
@@ -200,6 +203,13 @@ export class VaultLiveSession {
     if (this.textOnly) return;
     this.microphone?.getAudioTracks().forEach((track) => { track.enabled = !muted; });
     if (this.active) this.setInputStatus(muted ? 'Microphone muted.' : 'Microphone on — waiting for recognized speech.');
+  }
+
+  currentNote(path: string, folder: string): void {
+    if (!this.active) return;
+    const content = 'Current workspace context (not a new question or edit request): ' + JSON.stringify({ selected_note: path, selected_folder: folder }) + '. Use the current note for references such as this note.';
+    this.send({ type: 'session.thinking.append', delegation_id: null, content });
+    this.send({ type: 'response.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: content }] } });
   }
 
   selectedNote(path: string): void {

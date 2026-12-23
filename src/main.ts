@@ -11,6 +11,7 @@ import { getPageText } from 'utils/noteContent';
 import { DebouncedBatchQueue, getMobilePerformancePolicy } from './mobilePerformance';
 import { VaultVoiceModal } from './live/modal';
 import { VaultVoiceView } from './live/desktop-view';
+import { VaultVoiceSidebarView, VAULT_VOICE_SIDEBAR_TYPE } from './live/sidebar-view';
 import type { VoiceSelection } from './live/result-destination';
 import { canRead } from './live/vault-tools';
 import { desktopVoiceAnchor, VAULT_VOICE_VIEW_TYPE } from './live/desktop-workspace';
@@ -51,6 +52,7 @@ export default class FileTreeAlternativePlugin extends Plugin {
     private unregisterFoldCommands?: () => void;
     private desktopVoiceLeaf: WorkspaceLeaf | null = null;
     private desktopVoiceOpening = false;
+    private sidebarVoiceOpening?: Promise<WorkspaceLeaf | null>;
     private pendingDesktopVoice?: VoiceSelection;
     private voiceUnloading = false;
     private vaultVoiceModal: VaultVoiceModal | null = null;
@@ -106,6 +108,9 @@ export default class FileTreeAlternativePlugin extends Plugin {
             if (this.desktopVoiceLeaf === closed) this.desktopVoiceLeaf = null;
         }));
         this.addCommand({ id: 'talk-to-vault', name: 'Talk to Your Vault', callback: () => this.openVaultVoice() });
+        this.registerView(VAULT_VOICE_SIDEBAR_TYPE, leaf => new VaultVoiceSidebarView(leaf, this));
+        this.addCommand({ id: 'talk-to-vault-right-sidebar', name: 'Talk to Vault (right sidebar)', callback: () => { void this.openVaultVoiceSidebar(); } });
+        this.app.workspace.onLayoutReady(() => { if (!this.voiceUnloading) void this.openVaultVoiceSidebar(false); });
         this.addCommand({
             id: BROWSE_CURRENT_FOLDER_COMMAND,
             name: BROWSE_CURRENT_FOLDER_NAME,
@@ -277,6 +282,10 @@ export default class FileTreeAlternativePlugin extends Plugin {
         if (desktopVoice?.view instanceof VaultVoiceView) desktopVoice.view.shutdown();
         else desktopVoice?.detach();
         this.app.workspace.detachLeavesOfType(VAULT_VOICE_VIEW_TYPE);
+        for (const leaf of this.app.workspace.getLeavesOfType(VAULT_VOICE_SIDEBAR_TYPE)) {
+            if (leaf.view instanceof VaultVoiceSidebarView) leaf.view.shutdown();
+        }
+        this.app.workspace.detachLeavesOfType(VAULT_VOICE_SIDEBAR_TYPE);
         if (this.foldController) this.stopFoldLayout();
         this.vaultVoiceModal?.shutdown();
         console.log('Unloading FJG File Focus Duo Plugin');
@@ -434,6 +443,41 @@ export default class FileTreeAlternativePlugin extends Plugin {
         if (value && this.shouldFollowActiveFile()) {
             this.dispatchActiveFileChange(this.app.workspace.getActiveFile());
         }
+    }
+
+    /** Register in the real right-hand sidebar selector without revealing it at startup. */
+    async openVaultVoiceSidebar(reveal = true): Promise<boolean> {
+        if (this.voiceUnloading) return false;
+        const workspace = this.app.workspace;
+        if (!this.sidebarVoiceOpening) {
+            this.sidebarVoiceOpening = (async () => {
+                const existing = workspace.getLeavesOfType(VAULT_VOICE_SIDEBAR_TYPE)[0];
+                if (existing) return existing;
+                const leaf = workspace.getRightLeaf(false);
+                if (!leaf) return null;
+                try {
+                    await leaf.setViewState({ type: VAULT_VOICE_SIDEBAR_TYPE });
+                    if (this.voiceUnloading) { leaf.detach(); return null; }
+                    return leaf;
+                } catch { leaf.detach(); return null; }
+            })();
+        }
+        const opening = this.sidebarVoiceOpening;
+        try {
+            const leaf = await opening;
+            if (!leaf || this.voiceUnloading) {
+                if (reveal && !this.voiceUnloading) new Notice('Talk to Vault could not open the right sidebar.');
+                return false;
+            }
+            if (reveal) {
+                await workspace.revealLeaf(leaf);
+                if (leaf.view instanceof VaultVoiceSidebarView) leaf.view.refreshContext();
+            }
+            return true;
+        } catch {
+            if (reveal && !this.voiceUnloading) new Notice('Talk to Vault could not reveal the right sidebar.');
+            return false;
+        } finally { if (this.sidebarVoiceOpening === opening) this.sidebarVoiceOpening = undefined; }
     }
 
     openFolderVoice(selection: VoiceSelection): boolean {
