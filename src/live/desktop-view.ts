@@ -47,11 +47,14 @@ export class VaultVoicePanel {
 
   private contextLabel?: HTMLElement;
   private sidebarRoot?: HTMLElement;
+  private sidebarHeader?: HTMLElement;
+  private sidebarStatus?: HTMLElement;
   private revealSidebarResult(el: HTMLElement): void {
     const root = this.sidebarRoot;
     if (!root || !root.isConnected || !root.getBoundingClientRect().height || root.ownerDocument.activeElement === this.textInput) return;
     const top = el.getBoundingClientRect().top - root.getBoundingClientRect().top;
-    if (top < 0 || top + el.getBoundingClientRect().height > root.clientHeight - 100) root.scrollTop += top - 12;
+    const headerHeight = this.sidebarHeader?.getBoundingClientRect().height ?? 0;
+    if (top < headerHeight || top + el.getBoundingClientRect().height > root.clientHeight - 100) root.scrollTop += top - headerHeight - 12;
   }
   refreshContextLabel(): void {
     if (!this.sidebar) return;
@@ -70,6 +73,10 @@ export class VaultVoicePanel {
   mount(root: HTMLElement): void {
     if (this.sidebar) {
       this.sidebarRoot = root;
+      this.sidebarHeader = root.createDiv({ cls: 'fjg-vault-sidebar-session-header' });
+      const heading = this.sidebarHeader.createDiv({cls: 'fjg-vault-sidebar-session-heading'});
+      heading.createEl('h2', { text: 'Talk to Vault' });
+      this.sidebarStatus = heading.createEl('span', { cls: 'fjg-vault-sidebar-session-status', text: 'Not connected', attr: {role: 'status', 'aria-live': 'polite'} });
       const context = root.createDiv({ cls: 'fjg-vault-sidebar-context' });
       this.contextLabel = context.createEl('p', { cls: 'fjg-vault-live-caption' });
       context.createEl('button', { text: 'Use current note', attr: { type: 'button' } }).addEventListener('click', () => this.updateContext(true));
@@ -93,7 +100,7 @@ export class VaultVoicePanel {
       this.muteButton.setAttribute('aria-pressed', String(this.muted));
       this.status.setText(this.muted ? 'Microphone muted' : 'Ready — start speaking');
     });
-    this.endButton = controls.createEl('button', { text: 'End conversation' });
+    this.endButton = (this.sidebarHeader ?? controls).createEl('button', { text: 'End conversation', cls: this.sidebarHeader ? 'fjg-vault-sidebar-end' : '', attr: {type: 'button'} });
     this.endButton.disabled = true; this.endButton.addEventListener('click', () => this.session?.end());
     if (this.collapse) {
       this.expandButton = controls.createEl('button', { text: 'Expand conversation', cls: 'fjg-vault-live-expand' });
@@ -243,6 +250,12 @@ export class VaultVoicePanel {
     this.status.setAttribute("aria-busy", String(state === "connecting"));
     this.startButton.disabled = ['connecting', 'connected', 'ending'].includes(state);
     this.muteButton.disabled = state !== 'connected'; this.endButton.disabled = !['connecting', 'connected'].includes(state);
+    if (this.sidebarStatus) {
+      const labels: Record<LiveState, string> = { idle: 'Not connected', connecting: 'Connecting', connected: 'Conversation active', ending: 'Ending…', ended: 'Conversation ended', error: 'Disconnected' };
+      this.sidebarStatus.setText(labels[state]);
+      this.sidebarStatus.dataset.state = state;
+      this.endButton.setText(state === 'ending' ? 'Ending…' : 'End conversation');
+    }
     this.muteButton.setText(this.session?.isTextOnly ? 'Turn on microphone' : this.muted ? 'Unmute microphone' : 'Mute microphone');
     if (state === 'connected' && this.pendingText) {
       const text = this.pendingText; this.pendingText = ''; this.sendText(text);

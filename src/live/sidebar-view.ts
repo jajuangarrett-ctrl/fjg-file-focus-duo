@@ -48,7 +48,6 @@ export class VaultVoiceSidebarView extends ItemView {
     if (this.panel) return;
     this.contentEl.empty();
     this.contentEl.addClass('fjg-vault-live-pane', 'fjg-vault-voice-sidebar');
-    this.contentEl.createEl('h2', { text: 'Talk to Vault' });
     const selection = sidebarVoiceContext(this.app).selection;
     this.panel = new VaultVoicePanel(this.app, this.plugin, selection, async file => {
       const {anchor} = sidebarVoiceContext(this.app);

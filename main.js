@@ -10032,12 +10032,14 @@ class VaultVoicePanel {
         };
     }
     revealSidebarResult(el) {
+        var _a, _b;
         const root = this.sidebarRoot;
         if (!root || !root.isConnected || !root.getBoundingClientRect().height || root.ownerDocument.activeElement === this.textInput)
             return;
         const top = el.getBoundingClientRect().top - root.getBoundingClientRect().top;
-        if (top < 0 || top + el.getBoundingClientRect().height > root.clientHeight - 100)
-            root.scrollTop += top - 12;
+        const headerHeight = (_b = (_a = this.sidebarHeader) === null || _a === void 0 ? void 0 : _a.getBoundingClientRect().height) !== null && _b !== void 0 ? _b : 0;
+        if (top < headerHeight || top + el.getBoundingClientRect().height > root.clientHeight - 100)
+            root.scrollTop += top - headerHeight - 12;
     }
     refreshContextLabel() {
         var _a;
@@ -10059,9 +10061,13 @@ class VaultVoicePanel {
             this.session.currentNote(current.note, current.folder);
     }
     mount(root) {
-        var _a;
+        var _a, _b;
         if (this.sidebar) {
             this.sidebarRoot = root;
+            this.sidebarHeader = root.createDiv({ cls: 'fjg-vault-sidebar-session-header' });
+            const heading = this.sidebarHeader.createDiv({ cls: 'fjg-vault-sidebar-session-heading' });
+            heading.createEl('h2', { text: 'Talk to Vault' });
+            this.sidebarStatus = heading.createEl('span', { cls: 'fjg-vault-sidebar-session-status', text: 'Not connected', attr: { role: 'status', 'aria-live': 'polite' } });
             const context = root.createDiv({ cls: 'fjg-vault-sidebar-context' });
             this.contextLabel = context.createEl('p', { cls: 'fjg-vault-live-caption' });
             context.createEl('button', { text: 'Use current note', attr: { type: 'button' } }).addEventListener('click', () => this.updateContext(true));
@@ -10093,7 +10099,7 @@ class VaultVoicePanel {
             this.muteButton.setAttribute('aria-pressed', String(this.muted));
             this.status.setText(this.muted ? 'Microphone muted' : 'Ready — start speaking');
         });
-        this.endButton = controls.createEl('button', { text: 'End conversation' });
+        this.endButton = ((_b = this.sidebarHeader) !== null && _b !== void 0 ? _b : controls).createEl('button', { text: 'End conversation', cls: this.sidebarHeader ? 'fjg-vault-sidebar-end' : '', attr: { type: 'button' } });
         this.endButton.disabled = true;
         this.endButton.addEventListener('click', () => { var _a; return (_a = this.session) === null || _a === void 0 ? void 0 : _a.end(); });
         if (this.collapse) {
@@ -10315,6 +10321,12 @@ class VaultVoicePanel {
         this.startButton.disabled = ['connecting', 'connected', 'ending'].includes(state);
         this.muteButton.disabled = state !== 'connected';
         this.endButton.disabled = !['connecting', 'connected'].includes(state);
+        if (this.sidebarStatus) {
+            const labels = { idle: 'Not connected', connecting: 'Connecting', connected: 'Conversation active', ending: 'Ending…', ended: 'Conversation ended', error: 'Disconnected' };
+            this.sidebarStatus.setText(labels[state]);
+            this.sidebarStatus.dataset.state = state;
+            this.endButton.setText(state === 'ending' ? 'Ending…' : 'End conversation');
+        }
         this.muteButton.setText(((_a = this.session) === null || _a === void 0 ? void 0 : _a.isTextOnly) ? 'Turn on microphone' : this.muted ? 'Unmute microphone' : 'Mute microphone');
         if (state === 'connected' && this.pendingText) {
             const text = this.pendingText;
@@ -10481,7 +10493,6 @@ class VaultVoiceSidebarView extends obsidian.ItemView {
                 return;
             this.contentEl.empty();
             this.contentEl.addClass('fjg-vault-live-pane', 'fjg-vault-voice-sidebar');
-            this.contentEl.createEl('h2', { text: 'Talk to Vault' });
             const selection = sidebarVoiceContext(this.app).selection;
             this.panel = new VaultVoicePanel(this.app, this.plugin, selection, (file) => __awaiter(this, void 0, void 0, function* () {
                 var _a;

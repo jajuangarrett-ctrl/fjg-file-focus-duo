@@ -1633,3 +1633,18 @@ body:has(> .menu:not([hidden]):not(.is-hidden)) .fjgduo-vault-live-restore-dock 
 .fjg-vault-voice-sidebar .fjg-vault-sidebar-compose-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
 .fjg-vault-voice-sidebar .fjg-chat-control-bar { margin: 4px 0; min-height: 0; }
 .fjg-vault-voice-sidebar .fjg-chat-control-actions:empty { display: none; }
+
+/* Keep the stop action available even when answers scroll far below the composer. */
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-session-header {
+  position: sticky; top: 0; z-index: 5; background: var(--background-primary);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--background-modifier-border);
+}
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-session-heading { min-width: 0; flex: 1 1 100px; }
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-session-heading h2 { margin: 0; }
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-session-status { font-size: var(--font-ui-smaller, 12px); color: var(--text-muted); }
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-end {
+  flex: 0 0 auto; border: 1px solid var(--text-error); color: var(--text-error);
+  background: var(--background-primary); font-weight: 600;
+}
+.fjg-vault-voice-sidebar .fjg-vault-sidebar-end:disabled { border-color: var(--background-modifier-border); color: var(--text-muted); opacity: .65; }
