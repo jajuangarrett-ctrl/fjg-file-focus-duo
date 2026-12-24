@@ -11,6 +11,7 @@ const DASHBOARD_TYPE = 'fjg-vault-control-center';
 type DashboardBridge = {
   context(leaf: WorkspaceLeaf): {file: TFile | null; folder: {path: string}} | null;
   preview(leaf: WorkspaceLeaf, file: TFile): Promise<boolean>;
+  previewFromNavigator?(leaf: WorkspaceLeaf, file: TFile): Promise<boolean>;
 };
 function dashboardBridge(app: App): DashboardBridge | undefined {
   const host = app as App & {plugins?: {getPlugin?: (id: string) => {companionBridge?: DashboardBridge} | undefined}};
@@ -57,7 +58,12 @@ export class VaultVoiceSidebarView extends ItemView {
         if (!bridge) throw new UnsupportedVoiceNote();
         return openHostedVoiceResult(path => {
           const current = this.app.vault.getAbstractFileByPath(path);
-          return current instanceof TFile && current === file ? bridge.preview(anchor, current) : Promise.resolve(false);
+          if (!(current instanceof TFile) || current !== file) return Promise.resolve(false);
+          // VCC 0.3.76+ already provides the folder-aware result route. Older
+          // dashboards still receive the original in-place preview, never a new tab.
+          return bridge.previewFromNavigator
+            ? bridge.previewFromNavigator(anchor, current)
+            : bridge.preview(anchor, current);
         }, file.path);
       }
       if (!hasDesktopVoiceFileView(this.app, file)) throw new UnsupportedVoiceNote();

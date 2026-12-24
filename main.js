@@ -10505,7 +10505,13 @@ class VaultVoiceSidebarView extends obsidian.ItemView {
                         throw new UnsupportedVoiceNote();
                     return openHostedVoiceResult(path => {
                         const current = this.app.vault.getAbstractFileByPath(path);
-                        return current instanceof obsidian.TFile && current === file ? bridge.preview(anchor, current) : Promise.resolve(false);
+                        if (!(current instanceof obsidian.TFile) || current !== file)
+                            return Promise.resolve(false);
+                        // VCC 0.3.76+ already provides the folder-aware result route. Older
+                        // dashboards still receive the original in-place preview, never a new tab.
+                        return bridge.previewFromNavigator
+                            ? bridge.previewFromNavigator(anchor, current)
+                            : bridge.preview(anchor, current);
                     }, file.path);
                 }
                 if (!hasDesktopVoiceFileView(this.app, file))
