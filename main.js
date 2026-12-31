@@ -6868,6 +6868,7 @@ const DEFAULT_SETTINGS = {
     liveFindReasoning: 'high',
     liveAnswerModel: ASTRA_MODEL,
     liveAnswerReasoning: 'high',
+    preferMobileQuickActions: true,
     openViewOnStart: true,
     mobilePerformanceMode: DEFAULT_MOBILE_PERFORMANCE_MODE,
     compactTextPhone: true,
@@ -7068,8 +7069,15 @@ class FileTreeAlternativePluginSettingsTab extends obsidian.PluginSettingTab {
             this.plugin.refreshIconRibbon();
         }));
         new obsidian.Setting(containerEl)
+            .setName('Start mobile sidebar with Vault Center Quick Actions')
+            .setDesc('Select Quick Actions at launch when Companion is enabled. You can still switch to File Focus Duo at any time.')
+            .addToggle(toggle => toggle.setValue(this.plugin.settings.preferMobileQuickActions).onChange(value => {
+            this.plugin.settings.preferMobileQuickActions = value;
+            this.plugin.saveSettings();
+        }));
+        new obsidian.Setting(containerEl)
             .setName('Open on Start')
-            .setDesc('Open and show File Focus during startup on desktop and mobile.')
+            .setDesc('Show File Focus at startup unless mobile Quick Actions takes priority.')
             .addToggle((toggle) => toggle.setValue(this.plugin.settings.openViewOnStart).onChange((value) => {
             this.plugin.settings.openViewOnStart = value;
             this.plugin.saveSettings();
@@ -11314,9 +11322,7 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
                 this.scheduleRestoredLeafHydration();
                 const policy = this.getMobilePerformancePolicy();
                 yield this.hydrateRestoredFileTreeLeafs(policy.mountReactTree);
-                if (policy.attachViewOnLayoutReady) {
-                    yield this.openFileTreeLeaf(policy.revealViewOnLayoutReady);
-                }
+                yield this.selectStartupSidebar(obsidian.Platform.isMobile, policy.attachViewOnLayoutReady, policy.revealViewOnLayoutReady);
             }));
             this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => __awaiter(this, void 0, void 0, function* () {
                 if (obsidian.Platform.isMobile)
@@ -11819,6 +11825,50 @@ class FileTreeAlternativePlugin extends obsidian.Plugin {
     isConfigFile(file) {
         const configDir = this.app.vault.configDir;
         return file.path === configDir || file.path.startsWith(`${configDir}/`);
+    }
+    // Only on layout ready: never reclaim the drawer on navigation or resume.
+    selectStartupSidebar(mobile, attach, reveal) {
+        var _a, _b;
+        return __awaiter(this, void 0, void 0, function* () {
+            if (this.voiceUnloading)
+                return;
+            const workspace = this.app.workspace;
+            const prefer = mobile && this.settings.preferMobileQuickActions;
+            if (attach)
+                yield this.openFileTreeLeaf(prefer ? false : reveal);
+            if (!prefer || this.voiceUnloading)
+                return;
+            const drawer = workspace.leftSplit;
+            const type = 'fjg-vcc-companion-actions';
+            // Companion may still be attaching its leaf during layout restoration.
+            for (const delay of [0, 50, 150, 300, 500, 750]) {
+                if (delay)
+                    yield new Promise(resolve => window.setTimeout(resolve, delay));
+                if (this.voiceUnloading)
+                    return;
+                const companion = (_b = (_a = this.app.plugins) === null || _a === void 0 ? void 0 : _a.plugins) === null || _b === void 0 ? void 0 : _b['fjg-vault-center-companion'];
+                if (!(companion === null || companion === void 0 ? void 0 : companion.quickActionsAvailable))
+                    continue;
+                const target = workspace.getLeavesOfType(type).find(l => l.parent === drawer || l.getRoot() === drawer);
+                if (!target)
+                    continue;
+                const wasClosed = drawer.collapsed;
+                try {
+                    yield workspace.revealLeaf(target);
+                    return;
+                }
+                catch (error) {
+                    console.warn('Unable to select Vault Center Quick Actions', error);
+                    break;
+                }
+                finally {
+                    if (wasClosed)
+                        drawer.collapse();
+                }
+            }
+            if (attach && reveal && !this.voiceUnloading)
+                yield this.openFileTreeLeaf(true);
+        });
     }
 }
 

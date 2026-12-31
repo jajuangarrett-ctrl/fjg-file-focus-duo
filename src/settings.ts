@@ -19,6 +19,7 @@ export interface FileTreeAlternativePluginSettings {
     liveFindReasoning: ReasoningEffort;
     liveAnswerModel: string;
     liveAnswerReasoning: ReasoningEffort;
+    preferMobileQuickActions: boolean;
     openViewOnStart: boolean;
     mobilePerformanceMode: boolean;
     compactTextPhone: boolean;
@@ -73,6 +74,7 @@ export const DEFAULT_SETTINGS: FileTreeAlternativePluginSettings = {
     liveFindReasoning: 'high',
     liveAnswerModel: ASTRA_MODEL,
     liveAnswerReasoning: 'high',
+    preferMobileQuickActions: true,
     openViewOnStart: true,
     mobilePerformanceMode: DEFAULT_MOBILE_PERFORMANCE_MODE,
     compactTextPhone: true,
@@ -279,8 +281,16 @@ export class FileTreeAlternativePluginSettingsTab extends PluginSettingTab {
             );
 
         new Setting(containerEl)
+            .setName('Start mobile sidebar with Vault Center Quick Actions')
+            .setDesc('Select Quick Actions at launch when Companion is enabled. You can still switch to File Focus Duo at any time.')
+            .addToggle(toggle => toggle.setValue(this.plugin.settings.preferMobileQuickActions).onChange(value => {
+                this.plugin.settings.preferMobileQuickActions = value;
+                this.plugin.saveSettings();
+            }));
+
+        new Setting(containerEl)
             .setName('Open on Start')
-            .setDesc('Open and show File Focus during startup on desktop and mobile.')
+            .setDesc('Show File Focus at startup unless mobile Quick Actions takes priority.')
             .addToggle((toggle) =>
                 toggle.setValue(this.plugin.settings.openViewOnStart).onChange((value) => {
                     this.plugin.settings.openViewOnStart = value;

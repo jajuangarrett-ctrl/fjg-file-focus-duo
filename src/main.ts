@@ -134,9 +134,7 @@ export default class FileTreeAlternativePlugin extends Plugin {
             this.scheduleRestoredLeafHydration();
             const policy = this.getMobilePerformancePolicy();
             await this.hydrateRestoredFileTreeLeafs(policy.mountReactTree);
-            if (policy.attachViewOnLayoutReady) {
-                await this.openFileTreeLeaf(policy.revealViewOnLayoutReady);
-            }
+            await this.selectStartupSidebar(Platform.isMobile, policy.attachViewOnLayoutReady, policy.revealViewOnLayoutReady);
         });
 
         this.registerEvent(
@@ -812,6 +810,37 @@ export default class FileTreeAlternativePlugin extends Plugin {
 
         await this.app.workspace.getLeaf(this.app.workspace.activeLeaf?.view?.getViewType() === this.VIEW_TYPE).openFile(file);
     };
+
+    // Only on layout ready: never reclaim the drawer on navigation or resume.
+    private async selectStartupSidebar(mobile: boolean, attach: boolean, reveal: boolean) {
+        if (this.voiceUnloading) return;
+        const workspace = this.app.workspace;
+        const prefer = mobile && this.settings.preferMobileQuickActions;
+        if (attach) await this.openFileTreeLeaf(prefer ? false : reveal);
+        if (!prefer || this.voiceUnloading) return;
+        const drawer = workspace.leftSplit;
+        const type = 'fjg-vcc-companion-actions';
+        // Companion may still be attaching its leaf during layout restoration.
+        for (const delay of [0, 50, 150, 300, 500, 750]) {
+            if (delay) await new Promise(resolve => window.setTimeout(resolve, delay));
+            if (this.voiceUnloading) return;
+            const companion = (this.app as any).plugins?.plugins?.['fjg-vault-center-companion'];
+            if (!companion?.quickActionsAvailable) continue;
+            const target = workspace.getLeavesOfType(type).find(l => l.parent === drawer || l.getRoot() === drawer);
+            if (!target) continue;
+            const wasClosed = drawer.collapsed;
+            try {
+                await workspace.revealLeaf(target);
+                return;
+            } catch (error) {
+                console.warn('Unable to select Vault Center Quick Actions', error);
+                break;
+            } finally {
+                if (wasClosed) drawer.collapse();
+            }
+        }
+        if (attach && reveal && !this.voiceUnloading) await this.openFileTreeLeaf(true);
+    }
 
     openFileTreeLeaf = async (showAfterAttach: boolean) => {
         const policy = this.getMobilePerformancePolicy(showAfterAttach);
